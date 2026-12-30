@@ -31,7 +31,6 @@ private:
     ExPanel* panel = nullptr;
     ExLabel* title = nullptr;
     ExXmlButton* up = nullptr;
-    ExPanel* pathBox = nullptr;
     ExTextField* path = nullptr;
     FileList* files = nullptr;
     ExLabel* message = nullptr;

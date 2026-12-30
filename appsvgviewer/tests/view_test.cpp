@@ -56,25 +56,26 @@ void testViewer() {
     check(!view.fitting() && view.scale() > fit, "wheel zoom");
     draw();
     const double zoom = view.scale();
-    check(Ui::font() == 10, "default UI font");
+    check(Ui::font() == 13, "default UI font");
     key(VK_OEM_MINUS, Ex_KeyModCtrl);
     key(VK_SUBTRACT, Ex_KeyModCtrl);
     key(VK_OEM_MINUS, Ex_KeyModCtrl);
     int lastTop = 0;
-    for (int size : {8, 9, 10, 11, 12}) {
+    for (int size : {9, 11, 13, 15, 17}) {
         check(Ui::font() == size && ExTheme::get().fontSize == size, "five UI font sizes");
-        const int row = size + 2;
-        check(Ui::rowHeight() == row && Ui::px(10) == size, "one pixel vertical padding and icon size");
-        check(view.area.y > lastTop && window.tabBar().area.h == row && window.tabBar().area.y == row &&
-              view.area.y == 2 * row && image.height - view.area.bottom() == row, "compact header, tabs and footer");
+        check(Ui::treeRowHeight() == size + 2 && Ui::iconScale() == size / 10.,
+              "tree keeps one pixel above and below text and icons");
+        check(view.area.y > lastTop && window.tabBar().area.h == Ui::px(40) &&
+              window.tabBar().area.y == Ui::px(60) && view.area.y == window.tabBar().area.bottom() &&
+              image.height - view.area.bottom() == Ui::px(36), "roomy header, tabs and footer");
         check(view.scale() == zoom && !view.fitting(), "manual SVG scale independent of UI text");
         lastTop = view.area.y;
         draw();
         key(VK_OEM_PLUS, Ex_KeyModCtrl);
     }
-    check(Ui::font() == 12, "clamp maximum font size");
+    check(Ui::font() == 17, "clamp maximum font size");
     key('0', Ex_KeyModCtrl);
-    check(Ui::font() == 10 && view.area.y == 24 && view.scale() == zoom, "reset UI font");
+    check(Ui::font() == 13 && view.area.y == 100 && view.scale() == zoom, "reset UI font");
     draw();
     key(VK_F5);
     check(!view.fitting() && view.scale() == zoom, "reload preserves zoom");
@@ -151,7 +152,7 @@ void testViewer() {
         check(window.load(path), "open new tab");
     }
     ExRegion changed;
-    check(window.drawFrame(changed) && changed.contain(72, image.height - Ui::rowHeight() / 2),
+    check(window.drawFrame(changed) && changed.contain(72, image.height - Ui::px(Ui::Footer) / 2),
           "switching tabs repaints the filename in the status bar");
     const auto& tabs = window.tabBar();
     check(window.load(dir + "/5.svg") && window.tabCount() == 7, "reuse open tab");

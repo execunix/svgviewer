@@ -15,19 +15,20 @@ namespace {
 constexpr int GoHome = -2, Refresh = -3, Collapse = -4, Vertical = -5, Horizontal = -6;
 constexpr unsigned Sidebar = 0x20242b;
 using Ui::px;
-using Ui::rowHeight;
+using Ui::treeRowHeight;
 
 int gutter() noexcept { return px(12); }
 int actionWidth() noexcept { return px(16); }
 int actionsLeft(int w) noexcept { return w - px(4) - 3 * actionWidth(); }
 int indent(int depth) noexcept { return px(8) + depth * Ui::font(); }
-int labelOffset() noexcept { return px(6) + Ui::font() + px(3); }
+int iconOffset() noexcept { return Ui::font() / 2 + 1; }
+int labelOffset() noexcept { return iconOffset() + Ui::font() + px(3); }
 
 // Each icon occupies a font-sized square with one pixel above and below.
 void beginIcon(cairo_t* cr, int x, int top) {
     cairo_save(cr);
     cairo_translate(cr, x, top + 1);
-    cairo_scale(cr, Ui::scale(), Ui::scale());
+    cairo_scale(cr, Ui::iconScale(), Ui::iconScale());
     cairo_set_line_width(cr, 1.);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
@@ -35,10 +36,10 @@ void beginIcon(cairo_t* cr, int x, int top) {
 
 void drawActions(cairo_t* cr, int w, int hover) {
     const int left = actionsLeft(w);
-    Ui::label(cr, "EXPLORER", px(6), rowHeight() / 2, left - px(8), Ui::Muted, true);
+    Ui::label(cr, "EXPLORER", px(6), treeRowHeight() / 2, left - px(8), Ui::Muted, true);
     for (int i = 0; i < 3; ++i) {
         const int x = left + i * actionWidth();
-        if (hover == GoHome - i) Ui::box(cr, x, 0, actionWidth(), rowHeight(), px(2), 0x393f49);
+        if (hover == GoHome - i) Ui::box(cr, x, 0, actionWidth(), treeRowHeight(), px(2), 0x393f49);
         beginIcon(cr, x + (actionWidth() - Ui::font()) / 2, 0);
         Ui::color(cr, Ui::Muted);
         switch (GoHome - i) {
@@ -83,7 +84,7 @@ void drawIcon(cairo_t* cr, const FileRow& row, int x, int top) {
         cairo_stroke(cr);
         cairo_restore(cr);
     }
-    beginIcon(cr, x + px(6), top);
+    beginIcon(cr, x + iconOffset(), top);
     if (row.folder) {
         const unsigned folder = row.expanded ? 0xf6cb82 : 0xcbab73;
         Ui::box(cr, 0, 0, 5, 4, 1, folder);
@@ -127,12 +128,12 @@ int WgtTree::horizontalLimit() const noexcept {
 }
 
 int WgtTree::viewHeight() const noexcept {
-    const int reserved = (horizontalLimit() ? gutter() : 0) + (error.empty() ? 0 : rowHeight());
-    return std::max(0, area.h - rowHeight() - reserved);
+    const int reserved = (horizontalLimit() ? gutter() : 0) + (error.empty() ? 0 : treeRowHeight());
+    return std::max(0, area.h - treeRowHeight() - reserved);
 }
 
 int WgtTree::page() const noexcept {
-    return std::max(1, viewHeight() / rowHeight());
+    return std::max(1, viewHeight() / treeRowHeight());
 }
 
 void WgtTree::measure() {
@@ -286,20 +287,20 @@ ExRect WgtTree::thumb(int axis) const noexcept {
     const int thickness = px(6);
     const int inset = (gutter() - thickness) / 2;
     if (horizontal) return ExRect(start, area.h - gutter() + inset, length, thickness);
-    return ExRect(viewWidth() + inset, rowHeight() + start, thickness, length);
+    return ExRect(viewWidth() + inset, treeRowHeight() + start, thickness, length);
 }
 
 int WgtTree::hit(const ExPoint& point) const noexcept {
     if (!area.contain(point)) return -1;
     const int x = point.x - area.x, y = point.y - area.y;
-    if (y < rowHeight()) {
+    if (y < treeRowHeight()) {
         const int offset = x - actionsLeft(area.w);
         return offset >= 0 && offset < 3 * actionWidth() ? GoHome - offset / actionWidth() : -1;
     }
     if (horizontalLimit() && y >= area.h - gutter()) return x < viewWidth() ? Horizontal : -1;
-    if (y >= rowHeight() + viewHeight()) return -1;
+    if (y >= treeRowHeight() + viewHeight()) return -1;
     if (x >= viewWidth() && thumb(Vertical).h) return Vertical;
-    const int index = first + (y - rowHeight()) / rowHeight();
+    const int index = first + (y - treeRowHeight()) / treeRowHeight();
     return index < count() ? index : -1;
 }
 
@@ -341,7 +342,7 @@ uint32 WgtTree::onInput(ExWidget*, ExCbInfo* info) {
         const auto bar = thumb(pressed);
         const int travel = horizontal ? viewWidth() - bar.w : viewHeight() - bar.h;
         if (travel > 0) {
-            const int pos = (horizontal ? x : y - rowHeight()) - dragOffset;
+            const int pos = (horizontal ? x : y - treeRowHeight()) - dragOffset;
             const double ratio = std::clamp(double(pos) / travel, 0., 1.);
             const int limit = horizontal ? horizontalLimit() : count() - page();
             scrollTo(pressed, static_cast<int>(std::round(ratio * limit)));
@@ -365,12 +366,12 @@ void WgtTree::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* d
 
     // Clip rows as a single viewport. The header, selection and scrollbars stay fixed.
     cairo_save(gl);
-    cairo_rectangle(gl, 0, rowHeight(), viewWidth(), viewHeight());
+    cairo_rectangle(gl, 0, treeRowHeight(), viewWidth(), viewHeight());
     cairo_clip(gl);
-    const int height = rowHeight();
+    const int height = treeRowHeight();
     for (int i = first; i < count() && i <= first + page(); ++i) {
         const auto& row = tree.rows()[i];
-        const int top = rowHeight() + (i - first) * height;
+        const int top = treeRowHeight() + (i - first) * height;
         const int middle = top + height / 2;
         const bool selected = i == current;
         if (selected || i == hover) {
@@ -389,7 +390,7 @@ void WgtTree::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* d
     cairo_restore(gl);
 
     if (!error.empty()) {
-        Ui::label(gl, error, px(6), rowHeight() + viewHeight() + height / 2, r.w - px(12), 0xffaaa2);
+        Ui::label(gl, error, px(6), treeRowHeight() + viewHeight() + height / 2, r.w - px(12), 0xffaaa2);
     }
     if (horizontalLimit()) Ui::box(gl, 0, r.h - gutter(), r.w, gutter(), 0, Ui::Workspace);
     for (const int axis : {Vertical, Horizontal}) {

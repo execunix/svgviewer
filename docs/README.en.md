@@ -127,9 +127,9 @@ When you enlarge the window again, the app restores your chosen width.
 
 ## Adjust the UI font size
 
-Use **A−** and **A+** on the toolbar to choose a font size of 8, 9, 10, 11, or 12 pixels.
+Use **A−** and **A+** on the toolbar to choose a font size of 9, 11, 13, 15, or 17 pixels.
 The number between the two buttons shows the current size.
-Click it to restore the default size of 10 pixels.
+Click it to restore the default size of 13 pixels.
 
 | Toolbar | Shortcut | Action |
 | --- | --- | --- |
@@ -140,13 +140,13 @@ Click it to restore the default size of 10 pixels.
 The shortcuts also work with the `-`, `0`, and `+` keys on the numeric keypad.
 Press `+` or `-` without Ctrl to zoom the SVG document.
 
-The explorer, tabs, toolbar, file picker, and status bar use one pixel of padding above and below
-the text.
-Icons match the font size.
-For example, at the default size, icons are 10 × 10 pixels and rows are 12 pixels high.
+The file tree uses one pixel of padding above and below the text.
+At the default font size of 13 pixels, each row is 15 pixels high.
+The toolbar, tabs, status bar, and file picker leave more space above and below the text.
+Icons scale with the font size.
 In a narrow window, the **Open**, **Copy**, and **Fit** buttons show only their icons.
 
-![UI font size set to 12 pixels](img/font-size.png)
+![UI font size set to 17 pixels](img/font-size.png)
 
 ## Zoom and pan
 

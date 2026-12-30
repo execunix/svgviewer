@@ -6,7 +6,7 @@
 #include "wndmain.h"
 #include "res.h"
 #include <appgl.h>
-#include <cmath>
+#include <algorithm>
 #include <cstdio>
 
 namespace {
@@ -16,10 +16,10 @@ void line(cairo_t* cr, double x1, double y1, double x2, double y2) {
     cairo_line_to(cr, x2, y2);
 }
 
-void logo(cairo_t* cr) {
+void logo(cairo_t* cr, int height) {
     cairo_save(cr);
-    cairo_translate(cr, Ui::px(6), 1);
-    cairo_scale(cr, Ui::scale(), Ui::scale());
+    cairo_translate(cr, Ui::px(20), (height - Ui::font()) / 2);
+    cairo_scale(cr, Ui::iconScale(), Ui::iconScale());
     Ui::color(cr, Ui::Accent);
     cairo_set_line_width(cr, 1.2);
     cairo_move_to(cr, 1.5, 8.5);
@@ -36,21 +36,23 @@ void logo(cairo_t* cr) {
 void WndMain::onDrawTitle(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* damage) {
     AppGl gl(canvas, damage);
     const int width = widget->area.w;
-    const int height = Ui::rowHeight();
+    const int height = Ui::px(Ui::Header);
+    const int separator = Ui::px(26);
     Ui::box(gl, 0, 0, width, height, 0, Ui::Panel);
     Ui::box(gl, 0, height - 1, width, 1, 0, Ui::Edge);
-    if (buttons[OpenFile].area.x >= Ui::px(104)) {
-        logo(gl);
-        Ui::label(gl, "SVG Viewer", Ui::px(20), height / 2, Ui::px(72), Ui::Ink, true);
-        Ui::box(gl, Ui::px(96), 1, 1, Ui::font(), 0, 0x414852);
+    if (buttons[OpenFile].area.x >= Ui::px(180)) {
+        logo(gl, height);
+        Ui::label(gl, "SVG Viewer", Ui::px(30) + Ui::font(), height / 2, Ui::px(110), Ui::Ink, true);
+        Ui::box(gl, Ui::px(162), (height - separator) / 2, 1, separator, 0, 0x414852);
     }
     const auto group = [&](Action first, Action last) {
         const auto& a = buttons[first].area;
-        Ui::box(gl, a.x, a.y, buttons[last].area.right() - a.x, a.h, 2, 0x191d23);
+        Ui::box(gl, a.x, a.y, buttons[last].area.right() - a.x, a.h, Ui::px(7), 0x191d23);
     };
     group(FontSmaller, FontLarger);
     group(Smaller, Larger);
-    Ui::box(gl, width - Ui::px(29), 1, 1, Ui::font(), 0, 0x414852);
+    if (width >= Ui::px(800))
+        Ui::box(gl, width - Ui::px(73), (height - separator) / 2, 1, separator, 0, 0x414852);
     char percent[40];
     const double scale = svg.scale() * 100.;
     std::snprintf(percent, sizeof(percent), scale < 10 ? "%.2g%%" : "%.0f%%", scale);
@@ -75,10 +77,10 @@ void WndMain::onDrawButton(ExCanvas* canvas, const ExWgtRes* widget, const ExReg
                          selected || (action == Copy && copied) ? Ui::Accent : Ui::Ink;
     cairo_translate(cr, bounds.x, bounds.y);
     if (action == OpenFile)
-        Ui::box(cr, 0, 0, width, height, 2, pressed ? 0x56c4a4 : hover ? 0x93f2d6 : Ui::Accent);
+        Ui::box(cr, 0, 0, width, height, Ui::px(7), pressed ? 0x56c4a4 : hover ? 0x93f2d6 : Ui::Accent);
     else if (hover || pressed || selected)
-        Ui::box(cr, 0, 0, width, height, 2, pressed ? 0x485360 : hover ? 0x3b424c : 0x25443f);
-    if (widget->getFlags(Ex_Focused)) Ui::box(cr, 2, height - 1, width - 4, 1, 0, ink);
+        Ui::box(cr, 0, 0, width, height, Ui::px(7), pressed ? 0x485360 : hover ? 0x3b424c : 0x25443f);
+    if (widget->getFlags(Ex_Focused)) Ui::box(cr, Ui::px(7), height - 2, width - 2 * Ui::px(7), 2, 1, ink);
 
     if (action == Original || action == FontSmaller || action == FontReset || action == FontLarger) {
         const auto label = action == Original ? "1:1" : action == FontReset ? std::to_string(Ui::font()) :
@@ -86,15 +88,15 @@ void WndMain::onDrawButton(ExCanvas* canvas, const ExWgtRes* widget, const ExReg
         Ui::label(cr, label, 0, height / 2, width, action == FontReset ? Ui::Accent : ink, true, true);
         return;
     }
-    const bool caption = width > Ui::px(32);
-    if (caption) {
+    int iconX = (width - Ui::font()) / 2;
+    if (area.w >= Ui::px(800) && (action == OpenFile || action == Copy || action == Fit)) {
         const char* label = action == OpenFile ? "Open" : action == Fit ? "Fit" : copied ? "Copied" : "Copy";
-        const int x = Ui::px(19);
-        Ui::label(cr, label, x, height / 2, width - x - Ui::px(2), ink, true);
+        iconX = Ui::px(12);
+        const int x = iconX + Ui::font() + Ui::px(7);
+        Ui::label(cr, label, x, height / 2, width - x - Ui::px(4), ink, true);
     }
-    // Each icon occupies a font-sized square, starting one device pixel below the row edge.
-    cairo_translate(cr, caption ? Ui::px(5) : (width - Ui::font()) / 2, 1);
-    cairo_scale(cr, Ui::scale(), Ui::scale());
+    cairo_translate(cr, iconX, (height - Ui::font()) / 2);
+    cairo_scale(cr, Ui::iconScale(), Ui::iconScale());
     Ui::color(cr, ink);
     cairo_set_line_width(cr, 1.1);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
@@ -186,7 +188,7 @@ void WndMain::onDrawStatus(ExCanvas* canvas, const ExWgtRes* widget, const ExReg
     Ui::box(gl, 0, 0, r.w, r.h, 0, Ui::Panel);
     Ui::box(gl, 0, 0, r.w, 1, 0, Ui::Edge);
     using Ui::px;
-    const int mid = r.h / 2, pad = px(6);
+    const int mid = r.h / 2, pad = px(19);
     const char* const hints[Count] = {
         "Open an SVG    Ctrl+O", "Copy vector    Ctrl+C", "Reload file    R", "Zoom out    -", "Zoom in    +",
         "Actual size    1", "Fit to window    F", "Cycle page background    B", "Toggle Explorer    Ctrl+B",
@@ -211,13 +213,13 @@ void WndMain::onDrawStatus(ExCanvas* canvas, const ExWgtRes* widget, const ExReg
     if (!svg.document().valid()) {
         Ui::label(gl, "No file open", pad, mid, px(200), Ui::Muted);
     } else {
-        Ui::box(gl, pad, 0, px(30), r.h, 2, 0x26453f);
-        Ui::label(gl, "SVG", pad, mid, px(30), Ui::Accent, true, true);
-        const int fileWidth = std::min(px(370), r.w - px(388));
-        Ui::label(gl, filename, px(42), mid, fileWidth, Ui::Ink, true);
-        Ui::box(gl, fileWidth + px(48), 1, 1, Ui::font(), 0, 0x474d57);
-        Ui::label(gl, dimensions, fileWidth + px(55), mid, px(122), Ui::Muted);
+        Ui::box(gl, pad, mid - px(10), px(38), px(20), px(4), 0x26453f);
+        Ui::label(gl, "SVG", pad, mid, px(38), Ui::Accent, true, true);
+        const int fileWidth = std::min(px(370), r.w - px(478));
+        Ui::label(gl, filename, px(68), mid, fileWidth, Ui::Ink, true);
+        Ui::box(gl, fileWidth + px(84), mid - px(7), 1, px(14), 0, 0x474d57);
+        Ui::label(gl, dimensions, fileWidth + px(100), mid, px(144), Ui::Muted);
         if (!hint) hint = "Scroll to zoom     \xc2\xb7     Drag to pan";
     }
-    if (hint) Ui::label(gl, hint, r.w - px(202), mid, px(196), Ui::Muted, false, true);
+    if (hint) Ui::label(gl, hint, r.w - px(232), mid, px(220), Ui::Muted, false, true);
 }

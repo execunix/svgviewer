@@ -12,7 +12,7 @@
 
 namespace {
 
-constexpr int fontSizes[] = {8, 9, 10, 11, 12};
+constexpr int fontSizes[] = {9, 11, 13, 15, 17};
 int fontLevel = Ui::DefaultLevel;
 PangoLayout* measure = nullptr;
 
@@ -46,19 +46,22 @@ bool Ui::setLevel(int level) {
     return true;
 }
 
-double Ui::scale() noexcept {
-    return static_cast<double>(font()) / fontSizes[DefaultLevel];
+double Ui::iconScale() noexcept {
+    // The icon paths use a 10 by 10 coordinate system.
+    return font() / 10.;
 }
 
 int Ui::px(int base) noexcept {
-    return static_cast<int>(std::lround(base * scale()));
+    // Preserve the original fixed portion of the control padding.
+    const double scale = (font() + 4.) / (fontSizes[DefaultLevel] + 4.);
+    return static_cast<int>(std::lround(base * scale));
 }
 
 int Ui::font() noexcept {
     return fontSizes[fontLevel];
 }
 
-int Ui::rowHeight() noexcept {
+int Ui::treeRowHeight() noexcept {
     return font() + 2; // One device pixel above and below the text and icons.
 }
 

@@ -209,31 +209,32 @@ uint32 WndMain::onSplitter(ExWidget*, ExCbInfo* info) {
 uint32 WndMain::onLayout(ExWidget*, ExCbInfo* info) {
     const int w = area.w, h = area.h;
     using Ui::px;
-    const int top = Ui::rowHeight(), tabHeight = top, footer = top;
-    const bool compact = w < px(570);
-    const int left = w >= px(748) ? 104 : 6;
+    // Show only the Open, Copy and Fit icons when space is limited.
+    const bool compact = w < px(800);
+    const int left = w >= px(976) ? 180 : compact ? 8 : 16;
     const auto position = [&](Action action, int x, int width) {
         const int start = (x < 0 ? w : 0) + px(x);
-        buttons[action].setArea(ExRect(start, 0, px(x + width) - px(x), top));
+        buttons[action].setArea(ExRect(start, px(13), px(x + width) - px(x), px(34)));
     };
-    position(OpenFile, left, compact ? 20 : 58);
-    position(Copy, left + (compact ? 22 : 60), compact ? 20 : 62);
-    position(Reload, left + (compact ? 44 : 124), 20);
-    position(Sidebar, left + (compact ? 66 : 146), 20);
-    position(Smaller, compact ? -188 : -216, 20);
-    position(Larger, compact ? -116 : -144, 20);
-    position(Original, compact ? -94 : -122, 34);
-    position(Fit, compact ? -58 : -86, compact ? 26 : 54);
-    position(Background, -26, 20);
+    position(OpenFile, left, compact ? 42 : 94);
+    position(Copy, left + (compact ? 44 : 102), compact ? 42 : 88);
+    position(Reload, left + (compact ? 88 : 198), 36);
+    position(Sidebar, left + (compact ? 126 : 240), 36);
+    position(Smaller, compact ? -252 : -370, 34);
+    position(Larger, compact ? -166 : -262, 34);
+    position(Original, compact ? -128 : -210, compact ? 42 : 48);
+    position(Fit, compact ? -84 : -158, compact ? 40 : 72);
+    position(Background, compact ? -44 : -60, compact ? 36 : 40);
 
     // Keep the font controls near the center during successive size changes.
-    const int step = px(24);
+    const int step = px(compact ? 28 : 40);
     const int minimum = buttons[Sidebar].area.right() + px(4);
     const int maximum = buttons[Smaller].area.x - 3 * step - px(4);
     const int fontLeft = std::clamp((w - 3 * step) / 2, minimum, std::max(minimum, maximum));
     for (int i = 0; i < 3; ++i)
-        buttons[FontSmaller + i].setArea(ExRect(fontLeft + i * step, 0, step, top));
+        buttons[FontSmaller + i].setArea(ExRect(fontLeft + i * step, px(13), step, px(34)));
 
+    const int top = px(Ui::Header), footer = px(Ui::Footer), tabHeight = px(Ui::Tabs);
     const int height = std::max(1, h - top - footer);
     int sidebar = 0;
     if (tree.isFlagVisible()) {

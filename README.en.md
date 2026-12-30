@@ -177,7 +177,7 @@ Each tab remembers its zoom level and position in the document.
 | Tab bar | Wheel up or down, left and right buttons | Scroll left or right |
 | Tab bar | Ctrl+Tab, Ctrl+Shift+Tab | Select the next or previous tab |
 | Tab bar | ×, Ctrl+W | Close a specific tab or the active tab |
-| Toolbar | A−, current size, A+ | Adjust the UI font from 8 to 12 pixels or reset it to 10 pixels |
+| Toolbar | A−, current size, A+ | Choose a UI font size of 9, 11, 13, 15, or 17 pixels or reset it to the default of 13 pixels |
 | Document | Copy or Ctrl+C | Copy the entire SVG in the active tab to the clipboard |
 | Document | Wheel, +, - | Zoom around the pointer or the center of the view |
 | Document | Drag, arrow keys | Pan the document |
