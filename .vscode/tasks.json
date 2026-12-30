@@ -1,0 +1,41 @@
+{
+    "version": "2.0.0",
+    "options": {
+        "cwd": "${workspaceFolder}"
+    },
+    "tasks": [
+        {
+            "label": "build debug",
+            "type": "process",
+            "command": "make",
+            "args": ["-j4", "CONF_X11=y", "RELEASE_BUILD=n", "all"],
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["relative", "${workspaceFolder}/appsvgviewer"]
+            }
+        },
+        {
+            "label": "build release",
+            "type": "process",
+            "command": "make",
+            "args": ["-j4", "CONF_X11=y", "release"],
+            "group": "build",
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["relative", "${workspaceFolder}/appsvgviewer"]
+            }
+        },
+        {
+            "label": "test",
+            "type": "process",
+            "command": "make",
+            "args": ["-j4", "CONF_X11=y", "RELEASE_BUILD=n", "test"],
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": {
+                "base": "$gcc",
+                "fileLocation": ["relative", "${workspaceFolder}/appsvgviewer"]
+            }
+        }
+    ]
+}

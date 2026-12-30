@@ -1,0 +1,16 @@
+{
+    "files.associations": {
+        "*.h": "cpp"
+    },
+    "files.eol": "\n",
+    "files.trimTrailingWhitespace": true,
+    "editor.insertSpaces": true,
+    "editor.tabSize": 4,
+    "C_Cpp.clang_format_fallbackStyle": "WebKit",
+    "search.exclude": {
+        "out": true,
+        "pkg": true,
+        ".local": true,
+        "extk-1.2": true
+    }
+}

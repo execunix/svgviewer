@@ -1,0 +1,28 @@
+/*
+ * Copyright (C) 2007 C.H Park <execunix@gmail.com>
+ * SPDX-License-Identifier:     MIT
+ */
+
+#ifndef __res_h__
+#define __res_h__
+
+#include <string>
+#include <cairo.h>
+
+bool initRes();
+void finiRes();
+std::string sampleFile();
+
+namespace Ui {
+constexpr unsigned Panel = 0x24282f, Workspace = 0x191c21;
+constexpr unsigned Ink = 0xf1f4f8, Muted = 0xa7b2c2, Accent = 0x74e4c1;
+constexpr unsigned Edge = 0x383e47;
+constexpr int Header = 60, Footer = 36;
+
+void color(cairo_t* cr, unsigned rgb, double alpha = 1);
+void box(cairo_t* cr, double x, double y, double w, double h, double radius, unsigned rgb);
+void label(cairo_t* cr, const std::string& text, int x, int centerY, int width,
+           int size, unsigned rgb, bool bold = false, bool center = false);
+} // namespace Ui
+
+#endif//__res_h__
