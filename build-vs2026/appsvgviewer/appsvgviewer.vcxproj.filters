@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source">
+      <UniqueIdentifier>{9EE9DA42-6097-44F2-B586-93201F5B8896}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\view">
+      <UniqueIdentifier>{92F646BA-20DD-4508-A7CC-BDCE978EBC3B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="EXTK">
+      <UniqueIdentifier>{5D56C921-C584-4524-84D3-4B0CB08D5FE6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Resources">
+      <UniqueIdentifier>{EBC4375F-D835-4D6C-9268-FA300E29E55E}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\appsvgviewer\src\appsvgviewer.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\clipboard_win32.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\files.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\lcdout.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\res.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\svgdoc.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\view\wgtopen.cpp">
+      <Filter>Source\view</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\view\wgtsvg.cpp">
+      <Filter>Source\view</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\view\wgttabs.cpp">
+      <Filter>Source\view</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\view\wgttree.cpp">
+      <Filter>Source\view</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\view\wndmain.cpp">
+      <Filter>Source\view</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\view\wndtitle.cpp">
+      <Filter>Source\view</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\watch.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\extk\extk-1.2\appcommon\appgl.cpp">
+      <Filter>EXTK</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\appsvgviewer\src\appsvgviewer.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\clipboard.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\files.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\input.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\lcdout.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\res.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\svgdoc.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\view\wgtopen.h">
+      <Filter>Source\view</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\view\wgtsvg.h">
+      <Filter>Source\view</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\view\wgttabs.h">
+      <Filter>Source\view</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\view\wgttree.h">
+      <Filter>Source\view</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\view\wndmain.h">
+      <Filter>Source\view</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\watch.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\extk\extk-1.2\appcommon\appgl.h">
+      <Filter>EXTK</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\appsvgviewer\res\Alpine.svg">
+      <Filter>Resources</Filter>
+    </None>
+    <None Include="..\..\..\extk\extk-1.2\appdemo\res\font\NanumGothic.ttf">
+      <Filter>Resources</Filter>
+    </None>
+  </ItemGroup>
+</Project>

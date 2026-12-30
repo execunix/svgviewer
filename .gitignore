@@ -3,3 +3,6 @@
 /local.mk
 /.local
 /extk-1.2
+/build-vs*/.vs/
+/build-vs*/appsvgviewer/x64/
+/build-vs*/appsvgviewer/*.vcxproj.user

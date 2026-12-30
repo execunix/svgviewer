@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Both solutions use the public EXTK checkout next to svgviewer. -->
+  <PropertyGroup>
+    <ViewerDir>$(MSBuildThisFileDirectory)</ViewerDir>
+    <ExtkRoot>$(ViewerDir)..\..\extk\extk-1.2</ExtkRoot>
+    <ExtkBuild>$(ExtkRoot)\build-vs$(ViewerVsYear)</ExtkBuild>
+    <SVGVIEWER_GTK Condition="'$(SVGVIEWER_GTK)'==''">$(ViewerDir)..\..\gtk</SVGVIEWER_GTK>
+    <GtkInclude>$(SVGVIEWER_GTK)\include</GtkInclude>
+    <OutDir>$(MSBuildProjectDirectory)\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(OutDir)obj\</IntDir>
+    <LocalDebuggerWorkingDirectory>$(ViewerDir)</LocalDebuggerWorkingDirectory>
+    <LocalDebuggerEnvironment>PATH=$(SVGVIEWER_GTK)\bin;%PATH%</LocalDebuggerEnvironment>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+  </PropertyGroup>
+  <Import Project="$(ExtkRoot)\mkcore\extk-text.props" />
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;NOMINMAX;CONF_CAIRO=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ViewerDir)src;$(ExtkRoot)\appcommon;$(ExtkRoot)\libex2\excu;$(ExtkRoot)\libex2\exgl;$(ExtkRoot)\libex2\extk;$(ExtkRoot)\libex2\exux;$(GtkInclude)\cairo;$(GtkInclude)\freetype2;$(GtkInclude)\librsvg-2.0;$(GtkInclude)\pango-1.0;$(GtkInclude)\harfbuzz;$(GtkInclude)\glib-2.0;$(SVGVIEWER_GTK)\lib\glib-2.0\include;$(GtkInclude)\gdk-pixbuf-2.0;$(GtkInclude);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <WarningLevel>Level3</WarningLevel>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <!-- Pango, librsvg and AppGl must share the same Cairo and FreeType DLLs. -->
+      <AdditionalLibraryDirectories>$(ExtkBuild)\extk\$(Platform)\$(Configuration);$(SVGVIEWER_GTK)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>libextk.lib;libex2.lib;libjpeg.lib;libpng.lib;libz.lib;rsvg-2.lib;pangocairo-1.0.lib;pango-1.0.lib;cairo.lib;freetype.lib;gio-2.0.lib;gobject-2.0.lib;glib-2.0.lib;dwmapi.lib;imm32.lib;ws2_32.lib;gdi32.lib;user32.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <PreprocessorDefinitions>_DEBUG;DPRINT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>Disabled</Optimization>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <Target Name="CheckViewerSdk" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(SVGVIEWER_GTK)\lib\rsvg-2.lib') Or !Exists('$(GtkInclude)\cairo\cairo-ft.h') Or !Exists('$(SVGVIEWER_GTK)\bin\rsvg-2-2.dll')"
+           Text="Set SVGVIEWER_GTK to the x64 Gvsbuild SDK directory containing bin, include and lib. See README.md." />
+  </Target>
+  <Target Name="CopyViewerResources" AfterTargets="Build">
+    <Copy SourceFiles="$(ViewerDir)res\Alpine.svg" DestinationFolder="$(OutDir)res" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(ExtkRoot)\appdemo\res\font\NanumGothic.ttf" DestinationFolder="$(OutDir)res\font" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

@@ -11,7 +11,8 @@ Linux X11과 Windows에서 SVG와 SVGZ 파일을 탐색하고 탭으로 열어 �
 
 ## 저장소 준비
 
-Linux 터미널이나 Windows의 MSYS2 UCRT64 셸에서 두 저장소의 상위 디렉터리로 이동합니다.
+Git을 설치한 뒤 Linux 터미널이나 Windows의 PowerShell 또는 MSYS2 UCRT64 셸에서
+두 저장소의 상위 디렉터리로 이동합니다.
 [extk](https://github.com/execunix/extk)를 먼저 받고 같은 위치에서 `svgviewer`를 받습니다.
 아래 명령은 GitHub에 공개할 때의 주소를 기준으로 합니다.
 
@@ -20,23 +21,34 @@ git clone https://github.com/execunix/extk.git
 git clone https://github.com/execunix/svgviewer.git
 ```
 
+아래 구조에서 `gtk/`는 Visual Studio로 빌드할 때 사용하는 SDK 디렉터리입니다.
+
 ```text
 work/
 ├── extk/
 │   └── extk-1.2/
 │       ├── appcommon/
 │       ├── appdemo/
+│       ├── build-vs2022/
+│       ├── build-vs2026/
 │       ├── libex2/
 │       └── mkcore/
+├── gtk/
+│   ├── bin/
+│   ├── include/
+│   └── lib/
 └── svgviewer/
     ├── .vscode/
     ├── Makefile
+    ├── build-vs2022/
+    ├── build-vs2026/
     ├── docs/
     └── appsvgviewer/
         ├── Makefile
         ├── win32.mk
         ├── viewer.mk
         ├── resources.mk
+        ├── visual-studio.props
         ├── res/
         ├── src/
         └── tests/
@@ -85,6 +97,44 @@ make -j4 release
 실행 파일을 옮길 때는 같은 디렉터리의 `res/`도 함께 옮깁니다.
 
 ## Windows 빌드와 실행
+
+### Visual Studio 2022와 2026
+
+Visual Studio에서 **C++를 사용한 데스크톱 개발** 워크로드와 Windows SDK를 설치합니다.
+[Gvsbuild 2026.12.0](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0)에서
+`GTK3_Gvsbuild_2026.12.0_x64.zip`을 받아 `svgviewer/`와 나란히 둔 `gtk/`에 풉니다.
+다른 곳에 풀었다면 Visual Studio를 시작하기 전에 `SVGVIEWER_GTK` 환경 변수를
+`bin/`, `include/`, `lib/`가 있는 SDK 디렉터리로 지정합니다.
+
+설치한 버전의 솔루션을 열고 **x64**와 **Debug** 또는 **Release**를 선택합니다.
+F5를 누르면 EXTK와 앱을 빌드하고 SDK의 `bin/`에서 DLL을 찾아 실행합니다.
+
+| 버전 | 솔루션 | 실행 파일과 `res/` 위치 |
+| --- | --- | --- |
+| Visual Studio 2022 | [svgviewer-x64.sln](build-vs2022/svgviewer-x64.sln) | `build-vs2022/appsvgviewer/x64/Debug/` 또는 `Release/` |
+| Visual Studio 2026 | [svgviewer-vs2026.sln](build-vs2026/svgviewer-vs2026.sln) | `build-vs2026/appsvgviewer/x64/Debug/` 또는 `Release/` |
+
+명령줄에서는 설치한 버전의 Developer PowerShell을 열고 `svgviewer/`에서
+아래 명령 중 하나를 실행합니다.
+
+```powershell
+# Visual Studio 2022
+msbuild .\build-vs2022\svgviewer-x64.sln /m /p:Configuration=Debug /p:Platform=x64
+
+# Visual Studio 2026
+msbuild .\build-vs2026\svgviewer-vs2026.sln /m /p:Configuration=Release /p:Platform=x64
+```
+
+Visual Studio 밖에서 실행할 때는 SDK의 `bin/`을 `PATH` 앞에 추가합니다.
+아래 예제는 같은 PowerShell에서 2022의 Debug 빌드를 실행합니다.
+
+```powershell
+if (-not $env:SVGVIEWER_GTK) { $env:SVGVIEWER_GTK = (Resolve-Path ..\gtk).Path }
+$env:Path = "$env:SVGVIEWER_GTK\bin;$env:Path"
+.\build-vs2022\appsvgviewer\x64\Debug\appsvgviewer.exe
+```
+
+### MSYS2 UCRT64
 
 Windows x64에서 MSYS2의 **UCRT64** 셸을 열고 아래 패키지를 설치합니다.
 두 저장소를 처음 받는 경우에는 Git을 설치한 뒤 위의 저장소 준비 절차를 따릅니다.

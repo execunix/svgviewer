@@ -12,8 +12,8 @@ and its zoom level unchanged.
 
 ## Set up the repositories
 
-In a Linux terminal or an MSYS2 UCRT64 shell on Windows, start in the parent directory where you
-want to keep both repositories.
+Install Git and open a Linux terminal, PowerShell on Windows, or an MSYS2 UCRT64 shell.
+Start in the parent directory where you want to keep both repositories.
 Clone [extk](https://github.com/execunix/extk) first, then clone `svgviewer` in the same directory.
 The commands below use the URLs planned for the public GitHub repositories.
 
@@ -22,23 +22,34 @@ git clone https://github.com/execunix/extk.git
 git clone https://github.com/execunix/svgviewer.git
 ```
 
+In the layout below, `gtk/` is the SDK directory for Visual Studio builds.
+
 ```text
 work/
 ├── extk/
 │   └── extk-1.2/
 │       ├── appcommon/
 │       ├── appdemo/
+│       ├── build-vs2022/
+│       ├── build-vs2026/
 │       ├── libex2/
 │       └── mkcore/
+├── gtk/
+│   ├── bin/
+│   ├── include/
+│   └── lib/
 └── svgviewer/
     ├── .vscode/
     ├── Makefile
+    ├── build-vs2022/
+    ├── build-vs2026/
     ├── docs/
     └── appsvgviewer/
         ├── Makefile
         ├── win32.mk
         ├── viewer.mk
         ├── resources.mk
+        ├── visual-studio.props
         ├── res/
         ├── src/
         └── tests/
@@ -87,6 +98,45 @@ Git ignores `local.mk`, `out/`, `pkg/`, and local links.
 When moving the executable, also move the `res/` directory next to it.
 
 ## Build and run on Windows
+
+### Visual Studio 2022 and 2026
+
+Install the **Desktop development with C++** workload and the Windows SDK in Visual Studio.
+Download `GTK3_Gvsbuild_2026.12.0_x64.zip` from
+[Gvsbuild 2026.12.0](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0).
+Extract the archive into `gtk/` next to `svgviewer/`.
+If you use another location, set the `SVGVIEWER_GTK` environment variable to the SDK directory
+containing `bin/`, `include/`, and `lib/` before starting Visual Studio.
+
+Open the solution for your version and select **x64** and either **Debug** or **Release**.
+Press F5 to build EXTK and the app and run it with the DLLs from the SDK's `bin/` directory.
+
+| Version | Solution | Directory for the executable and `res/` |
+| --- | --- | --- |
+| Visual Studio 2022 | [svgviewer-x64.sln](build-vs2022/svgviewer-x64.sln) | `build-vs2022/appsvgviewer/x64/Debug/` or `Release/` |
+| Visual Studio 2026 | [svgviewer-vs2026.sln](build-vs2026/svgviewer-vs2026.sln) | `build-vs2026/appsvgviewer/x64/Debug/` or `Release/` |
+
+For a command-line build, open Developer PowerShell for your version of Visual Studio.
+Run the matching command from `svgviewer/`.
+
+```powershell
+# Visual Studio 2022
+msbuild .\build-vs2022\svgviewer-x64.sln /m /p:Configuration=Debug /p:Platform=x64
+
+# Visual Studio 2026
+msbuild .\build-vs2026\svgviewer-vs2026.sln /m /p:Configuration=Release /p:Platform=x64
+```
+
+To run the app outside Visual Studio, prepend the SDK's `bin/` directory to `PATH`.
+This example runs the 2022 Debug build in the same PowerShell session.
+
+```powershell
+if (-not $env:SVGVIEWER_GTK) { $env:SVGVIEWER_GTK = (Resolve-Path ..\gtk).Path }
+$env:Path = "$env:SVGVIEWER_GTK\bin;$env:Path"
+.\build-vs2022\appsvgviewer\x64\Debug\appsvgviewer.exe
+```
+
+### MSYS2 UCRT64
 
 On Windows x64, open an MSYS2 **UCRT64** shell and install these packages.
 If you are cloning the repositories for the first time, install Git before following the setup
