@@ -140,7 +140,10 @@ Click it to restore the default size of 10 pixels.
 The shortcuts also work with the `-`, `0`, and `+` keys on the numeric keypad.
 Press `+` or `-` without Ctrl to zoom the SVG document.
 
-The font size sets the explorer row height, tab and toolbar button sizes, and file picker layout.
+The explorer, tabs, toolbar, file picker, and status bar use one pixel of padding above and below
+the text.
+Icons match the font size.
+For example, at the default size, icons are 10 × 10 pixels and rows are 12 pixels high.
 In a narrow window, the **Open**, **Copy**, and **Fit** buttons show only their icons.
 
 ![UI font size set to 12 pixels](img/font-size.png)

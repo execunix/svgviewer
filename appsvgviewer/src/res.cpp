@@ -47,8 +47,7 @@ bool Ui::setLevel(int level) {
 }
 
 double Ui::scale() noexcept {
-    // Leave fixed padding for the mouse targets even at the smallest font.
-    return (font() + 4.) / (fontSizes[DefaultLevel] + 4.);
+    return static_cast<double>(font()) / fontSizes[DefaultLevel];
 }
 
 int Ui::px(int base) noexcept {
@@ -57,6 +56,10 @@ int Ui::px(int base) noexcept {
 
 int Ui::font() noexcept {
     return fontSizes[fontLevel];
+}
+
+int Ui::rowHeight() noexcept {
+    return font() + 2; // One device pixel above and below the text and icons.
 }
 
 int Ui::textWidth(const std::string& text, bool bold) {
@@ -112,17 +115,20 @@ void Ui::label(cairo_t* cr, const std::string& text, int x, int centerY, int wid
                unsigned rgb, bool bold, bool center) {
     if (width <= 0 || text.empty()) return;
     auto* const layout = pango_cairo_create_layout(cr);
-    // Convert the requested device pixels to the current drawing coordinates.
-    double dx = 0., size = font();
-    cairo_device_to_user_distance(cr, &dx, &size);
-    configureText(layout, text, size, bold);
+    configureText(layout, text, font(), bold);
     pango_layout_set_width(layout, width * PANGO_SCALE);
     pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_MIDDLE);
     if (center) pango_layout_set_alignment(layout, PANGO_ALIGN_CENTER);
-    int height = 0;
-    pango_layout_get_pixel_size(layout, nullptr, &height);
-    cairo_move_to(cr, x, centerY - height / 2);
+    // Use the ink bounds so fallback fonts with tall line metrics stay centered.
+    PangoRectangle ink{};
+    pango_layout_get_pixel_extents(layout, &ink, nullptr);
+    const int top = centerY - font() / 2;
+    cairo_save(cr);
+    cairo_translate(cr, x, top + std::max(0, font() - ink.height) / 2);
+    if (ink.height > font()) cairo_scale(cr, 1., static_cast<double>(font()) / ink.height);
+    cairo_move_to(cr, 0, -ink.y);
     color(cr, rgb);
     pango_cairo_show_layout(cr, layout);
+    cairo_restore(cr);
     g_object_unref(layout);
 }

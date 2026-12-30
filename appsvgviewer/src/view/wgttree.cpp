@@ -15,82 +15,87 @@ namespace {
 constexpr int GoHome = -2, Refresh = -3, Collapse = -4, Vertical = -5, Horizontal = -6;
 constexpr unsigned Sidebar = 0x20242b;
 using Ui::px;
+using Ui::rowHeight;
 
-int header() noexcept { return px(42); }
-int rowHeight() noexcept { return px(29); }
 int gutter() noexcept { return px(12); }
-int actionsLeft(int w) noexcept { return w - px(8) - 3 * px(28); }
-int indent(int depth) noexcept { return px(17) + depth * px(13); }
+int actionWidth() noexcept { return px(16); }
+int actionsLeft(int w) noexcept { return w - px(4) - 3 * actionWidth(); }
+int indent(int depth) noexcept { return px(8) + depth * Ui::font(); }
+int labelOffset() noexcept { return px(6) + Ui::font() + px(3); }
+
+// Each icon occupies a font-sized square with one pixel above and below.
+void beginIcon(cairo_t* cr, int x, int top) {
+    cairo_save(cr);
+    cairo_translate(cr, x, top + 1);
+    cairo_scale(cr, Ui::scale(), Ui::scale());
+    cairo_set_line_width(cr, 1.);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+}
 
 void drawActions(cairo_t* cr, int w, int hover) {
     const int left = actionsLeft(w);
-    Ui::label(cr, "EXPLORER", px(16), header() / 2, left - px(19), Ui::Muted, true);
-    cairo_save(cr);
-    cairo_translate(cr, left, header() / 2);
-    const double scale = px(28) / 28.;
-    cairo_scale(cr, scale, scale);
+    Ui::label(cr, "EXPLORER", px(6), rowHeight() / 2, left - px(8), Ui::Muted, true);
     for (int i = 0; i < 3; ++i) {
-        if (hover == GoHome - i) Ui::box(cr, 2 + i * 28, -12, 24, 24, 4, 0x393f49);
-    }
-    cairo_translate(cr, 14, 0);
-    cairo_set_line_width(cr, 1.55);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
-    Ui::color(cr, Ui::Muted);
-    // Return to the launch directory, refresh, collapse folders.
-    cairo_move_to(cr, -7, -1);
-    cairo_line_to(cr, 0, -7);
-    cairo_line_to(cr, 7, -1);
-    cairo_move_to(cr, -5, -2);
-    cairo_line_to(cr, -5, 6);
-    cairo_line_to(cr, 5, 6);
-    cairo_line_to(cr, 5, -2);
-    cairo_stroke(cr);
-    cairo_translate(cr, 28, 0);
-    cairo_arc(cr, 0, 0, 6, -.6, 4.4);
-    cairo_move_to(cr, 5.5, -7);
-    cairo_line_to(cr, 5.5, -3);
-    cairo_line_to(cr, 1.5, -3);
-    cairo_stroke(cr);
-    cairo_translate(cr, 28, 0);
-    cairo_rectangle(cr, -4, -4, 10, 10);
-    cairo_move_to(cr, -7, 2);
-    cairo_line_to(cr, -7, -7);
-    cairo_line_to(cr, 2, -7);
-    cairo_move_to(cr, -1, 1);
-    cairo_line_to(cr, 3, 1);
-    cairo_stroke(cr);
-    cairo_restore(cr);
-}
-
-void drawIcon(cairo_t* cr, const FileRow& row, int x, int y) {
-    cairo_save(cr);
-    cairo_translate(cr, x, y);
-    const double scale = px(28) / 28.;
-    cairo_scale(cr, scale, scale);
-    cairo_set_line_width(cr, 1.5);
-    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    if (row.folder) {
+        const int x = left + i * actionWidth();
+        if (hover == GoHome - i) Ui::box(cr, x, 0, actionWidth(), rowHeight(), px(2), 0x393f49);
+        beginIcon(cr, x + (actionWidth() - Ui::font()) / 2, 0);
         Ui::color(cr, Ui::Muted);
-        cairo_save(cr);
-        if (row.expanded) cairo_rotate(cr, 1.5707963267948966);
-        cairo_move_to(cr, -2, -4);
-        cairo_line_to(cr, 2, 0);
-        cairo_line_to(cr, -2, 4);
+        switch (GoHome - i) {
+        case GoHome:
+            cairo_move_to(cr, .5, 4.5);
+            cairo_line_to(cr, 5, .5);
+            cairo_line_to(cr, 9.5, 4.5);
+            cairo_move_to(cr, 1.5, 4);
+            cairo_line_to(cr, 1.5, 9.5);
+            cairo_line_to(cr, 8.5, 9.5);
+            cairo_line_to(cr, 8.5, 4);
+            break;
+        case Refresh:
+            cairo_arc(cr, 5, 5, 4.25, -.5, 4.45);
+            cairo_move_to(cr, 8.5, .5);
+            cairo_line_to(cr, 8.5, 3.5);
+            cairo_line_to(cr, 5.5, 3.5);
+            break;
+        case Collapse:
+            cairo_rectangle(cr, 2.5, 2.5, 7, 7);
+            cairo_move_to(cr, .5, 7);
+            cairo_line_to(cr, .5, .5);
+            cairo_line_to(cr, 7, .5);
+            cairo_move_to(cr, 4.5, 6);
+            cairo_line_to(cr, 7.5, 6);
+            break;
+        }
         cairo_stroke(cr);
         cairo_restore(cr);
+    }
+}
+
+void drawIcon(cairo_t* cr, const FileRow& row, int x, int top) {
+    if (row.folder) {
+        beginIcon(cr, x - Ui::font() / 2, top);
+        Ui::color(cr, Ui::Muted);
+        cairo_translate(cr, 5, 5);
+        if (row.expanded) cairo_rotate(cr, 1.5707963267948966);
+        cairo_move_to(cr, -1.5, -3);
+        cairo_line_to(cr, 1.5, 0);
+        cairo_line_to(cr, -1.5, 3);
+        cairo_stroke(cr);
+        cairo_restore(cr);
+    }
+    beginIcon(cr, x + px(6), top);
+    if (row.folder) {
         const unsigned folder = row.expanded ? 0xf6cb82 : 0xcbab73;
-        Ui::box(cr, 12, -6, 7, 4, 1, folder);
-        Ui::box(cr, 12, -4, 15, 10, 2, folder);
-        Ui::box(cr, 12, -3, 15, 1, 0, 0xbb955b);
+        Ui::box(cr, 0, 0, 5, 4, 1, folder);
+        Ui::box(cr, 0, 2, 10, 8, 1, folder);
+        Ui::box(cr, 0, 3, 10, 1, 0, 0xbb955b);
     } else {
         Ui::color(cr, Ui::Accent);
-        cairo_move_to(cr, 13, 5);
-        cairo_curve_to(cr, 14, -6, 24, 6, 26, -5);
+        cairo_move_to(cr, 1.5, 8.5);
+        cairo_curve_to(cr, 2, 1, 8, 9, 8.5, 1.5);
         cairo_stroke(cr);
-        Ui::box(cr, 11, 3, 4, 4, 1, Ui::Accent);
-        Ui::box(cr, 24, -7, 4, 4, 1, Ui::Accent);
+        Ui::box(cr, 0, 7, 3, 3, .75, Ui::Accent);
+        Ui::box(cr, 7, 0, 3, 3, .75, Ui::Accent);
     }
     cairo_restore(cr);
 }
@@ -122,8 +127,8 @@ int WgtTree::horizontalLimit() const noexcept {
 }
 
 int WgtTree::viewHeight() const noexcept {
-    const int reserved = (horizontalLimit() ? gutter() : 0) + (error.empty() ? 0 : px(30));
-    return std::max(0, area.h - header() - reserved);
+    const int reserved = (horizontalLimit() ? gutter() : 0) + (error.empty() ? 0 : rowHeight());
+    return std::max(0, area.h - rowHeight() - reserved);
 }
 
 int WgtTree::page() const noexcept {
@@ -136,7 +141,7 @@ void WgtTree::measure() {
     contentWidth = 0;
     for (const auto& row : tree.rows()) {
         const int width = Ui::textWidth(row.name, true);
-        contentWidth = std::max(contentWidth, indent(row.depth) + px(35) + width + px(6));
+        contentWidth = std::max(contentWidth, indent(row.depth) + labelOffset() + width + px(4));
     }
     left = std::min(left, horizontalLimit());
 }
@@ -177,8 +182,8 @@ void WgtTree::select(int index) {
     first = std::clamp(first, current - page() + 1, current);
     if (viewWidth() && count()) {
         // Keep the disclosure arrow and the start of a deeply nested name in view.
-        const int x = indent(tree.rows()[current].depth) - px(17);
-        const int margin = std::min(viewWidth(), px(113));
+        const int x = indent(tree.rows()[current].depth) - indent(0);
+        const int margin = std::min(viewWidth(), px(76));
         left = std::clamp(left, x + margin - viewWidth(), x);
         left = std::clamp(left, 0, horizontalLimit());
     }
@@ -281,20 +286,20 @@ ExRect WgtTree::thumb(int axis) const noexcept {
     const int thickness = px(6);
     const int inset = (gutter() - thickness) / 2;
     if (horizontal) return ExRect(start, area.h - gutter() + inset, length, thickness);
-    return ExRect(viewWidth() + inset, header() + start, thickness, length);
+    return ExRect(viewWidth() + inset, rowHeight() + start, thickness, length);
 }
 
 int WgtTree::hit(const ExPoint& point) const noexcept {
     if (!area.contain(point)) return -1;
     const int x = point.x - area.x, y = point.y - area.y;
-    if (y < header()) {
+    if (y < rowHeight()) {
         const int offset = x - actionsLeft(area.w);
-        return offset >= 0 && offset < 3 * px(28) ? GoHome - offset / px(28) : -1;
+        return offset >= 0 && offset < 3 * actionWidth() ? GoHome - offset / actionWidth() : -1;
     }
     if (horizontalLimit() && y >= area.h - gutter()) return x < viewWidth() ? Horizontal : -1;
-    if (y >= header() + viewHeight()) return -1;
+    if (y >= rowHeight() + viewHeight()) return -1;
     if (x >= viewWidth() && thumb(Vertical).h) return Vertical;
-    const int index = first + (y - header()) / rowHeight();
+    const int index = first + (y - rowHeight()) / rowHeight();
     return index < count() ? index : -1;
 }
 
@@ -336,7 +341,7 @@ uint32 WgtTree::onInput(ExWidget*, ExCbInfo* info) {
         const auto bar = thumb(pressed);
         const int travel = horizontal ? viewWidth() - bar.w : viewHeight() - bar.h;
         if (travel > 0) {
-            const int pos = (horizontal ? x : y - header()) - dragOffset;
+            const int pos = (horizontal ? x : y - rowHeight()) - dragOffset;
             const double ratio = std::clamp(double(pos) / travel, 0., 1.);
             const int limit = horizontal ? horizontalLimit() : count() - page();
             scrollTo(pressed, static_cast<int>(std::round(ratio * limit)));
@@ -360,12 +365,12 @@ void WgtTree::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* d
 
     // Clip rows as a single viewport. The header, selection and scrollbars stay fixed.
     cairo_save(gl);
-    cairo_rectangle(gl, 0, header(), viewWidth(), viewHeight());
+    cairo_rectangle(gl, 0, rowHeight(), viewWidth(), viewHeight());
     cairo_clip(gl);
     const int height = rowHeight();
     for (int i = first; i < count() && i <= first + page(); ++i) {
         const auto& row = tree.rows()[i];
-        const int top = header() + (i - first) * height;
+        const int top = rowHeight() + (i - first) * height;
         const int middle = top + height / 2;
         const bool selected = i == current;
         if (selected || i == hover) {
@@ -373,18 +378,18 @@ void WgtTree::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* d
             if (selected) Ui::box(gl, 0, top, px(3), height, 0, Ui::Accent);
         }
         const int x = indent(row.depth) - left;
-        for (int guide = indent(0) - left; guide < x && guide < viewWidth(); guide += px(13)) {
+        for (int guide = indent(0) - left; guide < x && guide < viewWidth(); guide += Ui::font()) {
             if (guide >= 0) Ui::box(gl, guide, top, 1, height, 0, 0x373d46);
         }
-        drawIcon(gl, row, x, middle);
-        const int label = x + px(35);
+        drawIcon(gl, row, x, top);
+        const int label = x + labelOffset();
         Ui::label(gl, row.name, label, middle, contentWidth - left - label,
                   selected ? Ui::Accent : Ui::Ink, selected);
     }
     cairo_restore(gl);
 
     if (!error.empty()) {
-        Ui::label(gl, error, px(12), header() + viewHeight() + px(15), r.w - px(24), 0xffaaa2);
+        Ui::label(gl, error, px(6), rowHeight() + viewHeight() + height / 2, r.w - px(12), 0xffaaa2);
     }
     if (horizontalLimit()) Ui::box(gl, 0, r.h - gutter(), r.w, gutter(), 0, Ui::Workspace);
     for (const int axis : {Vertical, Horizontal}) {

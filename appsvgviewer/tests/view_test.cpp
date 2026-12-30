@@ -63,8 +63,10 @@ void testViewer() {
     int lastTop = 0;
     for (int size : {8, 9, 10, 11, 12}) {
         check(Ui::font() == size && ExTheme::get().fontSize == size, "five UI font sizes");
-        check(view.area.y > lastTop && window.tabBar().area.h == Ui::px(40) &&
-              view.area.y == window.tabBar().area.bottom(), "font size lays out header and tabs");
+        const int row = size + 2;
+        check(Ui::rowHeight() == row && Ui::px(10) == size, "one pixel vertical padding and icon size");
+        check(view.area.y > lastTop && window.tabBar().area.h == row && window.tabBar().area.y == row &&
+              view.area.y == 2 * row && image.height - view.area.bottom() == row, "compact header, tabs and footer");
         check(view.scale() == zoom && !view.fitting(), "manual SVG scale independent of UI text");
         lastTop = view.area.y;
         draw();
@@ -72,7 +74,7 @@ void testViewer() {
     }
     check(Ui::font() == 12, "clamp maximum font size");
     key('0', Ex_KeyModCtrl);
-    check(Ui::font() == 10 && view.area.y == 100 && view.scale() == zoom, "reset UI font");
+    check(Ui::font() == 10 && view.area.y == 24 && view.scale() == zoom, "reset UI font");
     draw();
     key(VK_F5);
     check(!view.fitting() && view.scale() == zoom, "reload preserves zoom");
@@ -149,7 +151,7 @@ void testViewer() {
         check(window.load(path), "open new tab");
     }
     ExRegion changed;
-    check(window.drawFrame(changed) && changed.contain(72, image.height - 18),
+    check(window.drawFrame(changed) && changed.contain(72, image.height - Ui::rowHeight() / 2),
           "switching tabs repaints the filename in the status bar");
     const auto& tabs = window.tabBar();
     check(window.load(dir + "/5.svg") && window.tabCount() == 7, "reuse open tab");

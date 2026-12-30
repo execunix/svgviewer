@@ -29,8 +29,7 @@ T* control(ExPanel* parent, const char* id, uint32 bg = 0U) {
     widget->setId(id);
     widget->setBg(bg);
     widget->setFg(Ink);
-    widget->setFontSize(Ui::font());
-    widget->setRadius(Ui::px(6));
+    widget->setRadius(Ui::px(3));
     return widget;
 }
 
@@ -65,19 +64,18 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     if (!layer) return false;
     panel = ExPanel::create(layer);
     panel->setBg(Surface);
-    panel->setRadius(Ui::px(12));
+    panel->setRadius(Ui::px(6));
     panel->setBorderWidth(1);
     panel->setBorderColor(0xFF424B57U);
     title = control<ExLabel>(panel, "openTitle");
     title->setText("Open SVG");
-    title->setFontSize(Ui::font());
     up = control<ExXmlButton>(panel, "up", Button);
     up->setText("Up");
     up->on(ExEvent::Click, [this](ExBasic&, int32) { browse(exDirName(directory)); });
-    path = control<ExTextField>(panel, "path", Inset);
+    pathBox = ExPanel::create(panel);
+    path = control<ExTextField>(pathBox, "path", Inset);
     path->setPlaceholder("File or folder path");
     files = control<FileList>(panel, "files", Inset);
-    files->setItemHeight(Ui::px(32));
     files->on(ExEvent::Change, [this](ExBasic&, int32 index) {
         lastClick = {};
         path->setValue(exJoinPath(directory, files->getItem(index)));
@@ -91,7 +89,6 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
         if (twice) submit();
     });
     message = control<ExLabel>(panel, "openMessage");
-    message->setFontSize(Ui::font());
     cancel = control<ExXmlButton>(panel, "cancel", Button);
     cancel->setText("Cancel");
     cancel->on(ExEvent::Click, [this](ExBasic&, int32) { layer->reject(); });
@@ -124,17 +121,30 @@ void WgtOpen::layout(int width, int height) {
     if (!layer) return;
     layer->setArea(ExRect(0, 0, width, height));
     using Ui::px;
+    const int row = Ui::rowHeight();
+    const int edge = panel->getBorderWidth();
+    const int side = px(10), gap = px(6);
+    const int upWidth = px(36), buttonWidth = px(60);
     const int w = std::min(width - px(32), px(660));
-    const int h = std::min(height - px(32), px(510));
+    const int rows = std::clamp((height - px(32) - 2 * edge) / row, 5, 24);
+    const int h = 2 * edge + rows * row;
+    const int inner = w - 2 * side;
+    const int pathWidth = inner - upWidth - gap;
+    const int bottom = h - edge - row;
     panel->setGeometry((width - w) / 2, (height - h) / 2, w, h);
-    title->setGeometry(px(18), px(12), w - px(36), px(28));
-    up->setGeometry(px(18), px(50), px(60), px(34));
-    path->setGeometry(px(86), px(50), w - px(104), px(34));
-    files->setGeometry(px(18), px(96), w - px(36), std::max(px(32), h - px(182)));
+    title->setGeometry(side, edge, inner, row);
+    up->setGeometry(side, edge + row, upWidth, row);
+    pathBox->setGeometry(side + upWidth + gap, edge + row, pathWidth, row);
+    // ExTextField insets the caret by five pixels. Clip four on each side
+    // so the caret and its IME rectangle keep one pixel above and below.
+    constexpr int clip = 4;
+    path->setGeometry(0, -clip, pathWidth, row + 2 * clip);
+    if (files->getItemHeight() != row) files->setItemHeight(row);
+    files->setGeometry(side, edge + 2 * row, inner, (rows - 4) * row);
     files->ensureVisible(files->getSelected());
-    message->setGeometry(px(18), h - px(82), w - px(36), px(24));
-    cancel->setGeometry(w - px(216), h - px(50), px(94), px(34));
-    open->setGeometry(w - px(112), h - px(50), px(94), px(34));
+    message->setGeometry(side, bottom - row, inner, row);
+    cancel->setGeometry(w - side - 2 * buttonWidth - gap, bottom, buttonWidth, row);
+    open->setGeometry(w - side - buttonWidth, bottom, buttonWidth, row);
 }
 
 void WgtOpen::notify(const char* text, bool error) {
