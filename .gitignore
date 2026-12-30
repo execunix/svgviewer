@@ -1,8 +1,9 @@
 /out
 /pkg
 /local.mk
+/local.props
 /.local
 /extk-1.2
 /build-vs*/.vs/
-/build-vs*/appsvgviewer/x64/
-/build-vs*/appsvgviewer/*.vcxproj.user
+/build-vs*/*/x64/
+/build-vs*/*/*.vcxproj.user

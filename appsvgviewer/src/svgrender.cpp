@@ -1,0 +1,332 @@
+/*
+ * Copyright (C) 2007 C.H Park <execunix@gmail.com>
+ * SPDX-License-Identifier:     MIT
+ */
+
+#include "svgdoc.h"
+#include <exglpixel.h>
+#include <exux2.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+
+namespace {
+
+using Drawing::Kind;
+using Drawing::Point;
+using Drawing::Shape;
+
+struct Color {
+    double r, g, b, a;
+    Color(const std::string& hex, double opacity) {
+        const auto value = std::strtoul(hex.c_str(), nullptr, 16);
+        r = ((value >> 16) & 255) / 255.;
+        g = ((value >> 8) & 255) / 255.;
+        b = (value & 255) / 255.;
+        a = opacity;
+    }
+    void set(exgl_t* cr) const { exgl_set_source_rgba(cr, r, g, b, a); }
+};
+
+struct View {
+    double sx, sy, x, y;
+    Point map(Point p) const { return {p.x * sx + x, p.y * sy + y}; }
+};
+
+struct Paint {
+    uint32 solid;
+    std::array<uint32, 256> ramp;
+    double dx = 0, dy = 0, bias = 0;
+    Point center{};
+    bool radial = false;
+
+    Paint(const Shape& s, View v) {
+        Color c(s.fill, s.fillOpacity);
+        solid = exglArgb(c.r, c.g, c.b, c.a);
+        if (s.gradient.empty() || !s.w || !s.h) return;
+        // Project in the gradient's unit box before stretching to device space.
+        const auto a = s.gradientStart, b = s.gradientEnd;
+        const auto origin = v.map({s.x + s.w * a.x, s.y + s.h * a.y});
+        if (s.radial) {
+            if (b.x <= 0 || b.y <= 0) return;
+            radial = true;
+            center = origin;
+            dx = 255 / (b.x * s.w * v.sx);
+            dy = 255 / (b.y * s.h * v.sy);
+        } else {
+            const double u = b.x - a.x, w = b.y - a.y;
+            const double square = u * u + w * w;
+            if (square == 0) return;
+            dx = 255 * u / (s.w * v.sx * square);
+            dy = 255 * w / (s.h * v.sy * square);
+            bias = (.5 - origin.x) * dx + (.5 - origin.y) * dy + .5;
+        }
+        if (!std::isfinite(dx) || !std::isfinite(dy) || !std::isfinite(bias)) {
+            dx = dy = 0;
+            return;
+        }
+        size_t j = 0;
+        for (size_t i = 0; i < ramp.size(); ++i) {
+            const double pos = i / 255.;
+            while (j + 1 < s.gradient.size() && s.gradient[j + 1].offset <= pos) ++j;
+            const auto& from = s.gradient[j];
+            const auto& to = s.gradient[std::min(j + 1, s.gradient.size() - 1)];
+            const double t = to.offset > from.offset ?
+                std::clamp((pos - from.offset) / (to.offset - from.offset), 0., 1.) : 0.;
+            Color a(from.color, from.opacity), b(to.color, to.opacity);
+            ramp[i] = exglArgb(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t,
+                               a.b + (b.b - a.b) * t, (a.a + (b.a - a.a) * t) * s.fillOpacity);
+        }
+    }
+    uint32 at(int x, int y) const {
+        if (!dx && !dy) return solid;
+        const double index = radial ? std::hypot((x + .5 - center.x) * dx, (y + .5 - center.y) * dy) + .5 :
+                                      dx * x + dy * y + bias;
+        return ramp[static_cast<unsigned>(std::min(255., std::max(0., index)))];
+    }
+};
+
+// Flatten curves at the current zoom. EXGL's fixed path buffer fits UI icons,
+// while a single SVG outline can contain thousands of segments and holes.
+struct Vertex : Point {
+    bool start;
+};
+using Outline = std::vector<Vertex>;
+
+Point midpoint(Point a, Point b) { return {(a.x + b.x) / 2, (a.y + b.y) / 2}; }
+
+void cubic(Outline& path, Point a, Point b, Point c, Point d, unsigned depth = 0) {
+    const auto flat = [](double a, double b, double c) { return std::abs(a - 2 * b + c) < .35; };
+    if (depth == 10 || path.size() > 500000 ||
+        (flat(a.x, b.x, c.x) && flat(a.y, b.y, c.y) && flat(b.x, c.x, d.x) && flat(b.y, c.y, d.y))) {
+        path.push_back({d, false});
+        return;
+    }
+    const auto ab = midpoint(a, b), bc = midpoint(b, c), cd = midpoint(c, d);
+    const auto p = midpoint(ab, bc), q = midpoint(bc, cd), m = midpoint(p, q);
+    cubic(path, a, ab, p, m, depth + 1);
+    cubic(path, m, q, cd, d, depth + 1);
+}
+
+void outline(Outline& path, const Shape& s, View v) {
+    path.clear();
+    if (!s.path.empty()) {
+        for (const auto& cmd : s.path) {
+            const auto end = v.map(cmd.end);
+            if (cmd.type == 'C' && !path.empty())
+                cubic(path, path.back(), v.map(cmd.control1), v.map(cmd.control2), end);
+            else path.push_back({end, cmd.type == 'M'});
+        }
+        return;
+    }
+    const auto p = v.map({s.x, s.y}), q = v.map({s.x + s.w, s.y + s.h});
+    const double rx = s.kind == Kind::Ellipse ? (q.x - p.x) / 2 : s.radius * v.sx;
+    const double ry = s.kind == Kind::Ellipse ? (q.y - p.y) / 2 : s.radius * v.sy;
+    if (rx > 0 && ry > 0) {
+        constexpr double quarter = 1.5707963267948966;
+        const int steps = int(std::clamp(std::ceil(1.5 * std::sqrt(std::max(rx, ry))), 4., 512.));
+        for (int i = 0; i < 4; ++i) {
+            const double cx = i == 0 || i == 3 ? q.x - rx : p.x + rx;
+            const double cy = i < 2 ? q.y - ry : p.y + ry;
+            for (int j = 0; j <= steps; ++j) {
+                const double angle = quarter * (i + double(j) / steps);
+                path.push_back({{cx + rx * std::cos(angle), cy + ry * std::sin(angle)}, path.empty()});
+            }
+        }
+    } else {
+        path = {{p, true}, {{q.x, p.y}, false}, {q, false}, {{p.x, q.y}, false}};
+    }
+    path.push_back({path.front(), false});
+}
+
+// Scan all contours together so overlapping subpaths and holes obey the fill
+// rule. Intersect only active edges and accumulate four samples per pixel row.
+class Raster {
+    struct Edge { double x, y, bottom, slope; int winding; };
+    struct Hit { double x; int winding; };
+    std::vector<Edge> edges, active;
+    std::vector<Hit> hits;
+    std::vector<double> coverage;
+    uint8* pixels;
+    int stride;
+    double left, top, right, bottom;
+
+public:
+    explicit Raster(exgl_t* cr) {
+        auto* target = exgl_get_target(cr);
+        pixels = exgl_image_surface_get_data(target);
+        stride = exgl_image_surface_get_stride(target);
+        exgl_clip_extents(cr, &left, &top, &right, &bottom);
+    }
+
+    void fill(const Outline& path, const Paint& paint, bool evenOdd) {
+        edges.clear();
+        double x0 = right, y0 = bottom, x1 = left, y1 = top;
+        size_t start = 0;
+        for (size_t i = 0; i < path.size(); ++i) {
+            if (path[i].start) start = i;
+            Point a = path[i], b = path[i + 1 == path.size() || path[i + 1].start ? start : i + 1];
+            if (a.y == b.y) continue;
+            const int sign = a.y < b.y ? 1 : -1;
+            if (sign < 0) std::swap(a, b);
+            if (a.y >= bottom || b.y <= top) continue;
+            edges.push_back({a.x, a.y, b.y, (b.x - a.x) / (b.y - a.y), sign});
+            x0 = std::min({x0, a.x, b.x});
+            x1 = std::max({x1, a.x, b.x});
+            y0 = std::min(y0, a.y);
+            y1 = std::max(y1, b.y);
+        }
+        const int l = int(std::max(left, std::floor(x0))), r = int(std::min(right, std::ceil(x1)));
+        if (l >= r || edges.empty()) return;
+        std::sort(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) { return a.y < b.y; });
+        size_t next = 0;
+        active.clear();
+        coverage.resize(r - l);
+        for (int y = int(std::max(top, std::floor(y0))); y < std::min(bottom, y1); ++y) {
+            std::fill(coverage.begin(), coverage.end(), 0.);
+            for (int k = 0; k < 4; ++k) {
+                const double scan = y + (k + .5) / 4;
+                while (next < edges.size() && edges[next].y <= scan) active.push_back(edges[next++]);
+                active.erase(std::remove_if(active.begin(), active.end(),
+                    [scan](const Edge& e) { return scan >= e.bottom; }), active.end());
+                hits.clear();
+                for (const auto& e : active)
+                    hits.push_back({e.x + (scan - e.y) * e.slope, e.winding});
+                std::sort(hits.begin(), hits.end(), [](Hit a, Hit b) { return a.x < b.x; });
+                int winding = 0;
+                double prev = l;
+                for (const auto& hit : hits) {
+                    const double end = std::clamp(hit.x, double(l), double(r));
+                    if (winding && prev < end) {
+                        for (int x = int(prev); x < end; ++x)
+                            coverage[x - l] += std::min(end, x + 1.) - std::max(prev, double(x));
+                    }
+                    winding = evenOdd ? winding ^ 1 : winding + hit.winding;
+                    prev = end;
+                }
+            }
+            auto* row = reinterpret_cast<uint32*>(pixels + y * stride);
+            for (int x = l; x < r; ++x) {
+                const auto alpha = static_cast<unsigned>(coverage[x - l] * (255. / 4) + .5);
+                if (alpha) row[x] = exglOver(exglScale(paint.at(x, y), alpha), row[x]);
+            }
+        }
+    }
+};
+
+void stroke(exgl_t* cr, const Outline& path, const Shape& s, double scale) {
+    Color(s.stroke, s.strokeOpacity).set(cr);
+    const double width = s.strokeWidth * scale;
+    exgl_set_line_width(cr, std::min(4096., width));
+    exgl_set_line_cap(cr, s.roundCap ? EXGL_LINE_CAP_ROUND : EXGL_LINE_CAP_BUTT);
+    size_t dash = 0, segments = 0;
+    double remaining = 0;
+    Point prev{};
+    for (const auto& p : path) {
+        if (p.start) {
+            if (cr->count >= exgl_t::PathCapacity) exgl_stroke(cr);
+            dash = 0;
+            remaining = 0;
+            exgl_move_to(cr, p.x, p.y);
+        } else if (s.dashArray.empty()) {
+            if (cr->count >= exgl_t::PathCapacity) {
+                exgl_stroke(cr);
+                exgl_move_to(cr, prev.x, prev.y);
+            }
+            exgl_line_to(cr, p.x, p.y);
+        } else {
+            const double dx = p.x - prev.x, dy = p.y - prev.y, len = std::hypot(dx, dy);
+            for (double pos = 0; pos < len && segments < 200000; ++segments) {
+                if (remaining <= 0) remaining = std::max(.01, s.dashArray[dash % s.dashArray.size()] * scale);
+                const double step = std::min(remaining, len - pos);
+                if (!(dash % 2)) {
+                    if (cr->count > exgl_t::PathCapacity - 2) exgl_stroke(cr);
+                    exgl_move_to(cr, prev.x + dx * (pos / len), prev.y + dy * (pos / len));
+                    exgl_line_to(cr, prev.x + dx * ((pos + step) / len), prev.y + dy * ((pos + step) / len));
+                }
+                pos += step;
+                remaining -= step;
+                if (remaining <= 0) ++dash;
+            }
+        }
+        prev = p;
+    }
+    exgl_stroke(cr);
+    if (s.arrow && path.size() >= 2) {
+        const Point a = path[path.size() - 2], b = path.back();
+        const double length = std::hypot(b.x - a.x, b.y - a.y);
+        if (!length) return;
+        const double u = (b.x - a.x) / length * width, v = (b.y - a.y) / length * width;
+        exgl_move_to(cr, b.x, b.y);
+        exgl_line_to(cr, b.x - u * 4 + v * 2, b.y - v * 4 - u * 2);
+        exgl_line_to(cr, b.x - u * 4 - v * 2, b.y - v * 4 + u * 2);
+        exgl_fill(cr);
+    }
+}
+
+void text(exgl_t* cr, const Shape& s, View v) {
+    if (s.fill.empty()) Color(s.stroke, s.strokeOpacity).set(cr);
+    else Color(s.fill, s.fillOpacity).set(cr);
+    exgl_set_font_face(cr, ExRes::get().font(s.bold ? "bold" : ""));
+    exgl_set_font_size(cr, std::min(2048., s.fontSize * v.sy));
+    exgl_text_extents_t ext{};
+    exgl_text_extents(cr, s.text.c_str(), &ext);
+    const double anchor = s.anchor == Drawing::Anchor::Middle ? .5 : s.anchor == Drawing::Anchor::End ? 1 : 0;
+    const Point pos = v.map({s.x + s.w * anchor, s.y + s.fontSize});
+    exglText(cr, s.text.c_str(), pos.x - anchor * ext.x_advance, pos.y);
+}
+
+} // namespace
+
+bool SvgDoc::render(exgl_t* cr, std::string& error) const {
+    if (!valid() || exgl_status(cr) != EXGL_STATUS_SUCCESS) {
+        error = !valid() ? "No SVG loaded." : exgl_status_to_string(exgl_status(cr));
+        return false;
+    }
+    exgl_matrix_t m;
+    exgl_get_matrix(cr, &m);
+    if (m.xx <= 0 || m.yy <= 0 || m.xy || m.yx || cr->damage || cr->ox || cr->oy) {
+        error = "SVG rendering requires an unrotated viewport surface.";
+        return false;
+    }
+    const View view{m.xx, m.yy, m.x0, m.y0};
+    exgl_save(cr);
+    exgl_new_path(cr);
+    exgl_rectangle(cr, 0, 0, width(), height());
+    exgl_clip(cr);
+    exgl_identity_matrix(cr);
+    if (exgl_status(cr) == EXGL_STATUS_SUCCESS) {
+        Raster raster(cr);
+        Outline path;
+        for (const auto& s : page.shapes) {
+            if (s.kind == Kind::Text) {
+                text(cr, s, view);
+                continue;
+            }
+            const bool box = s.kind == Kind::Rectangle && !s.radius && s.gradient.empty();
+            if (box) {
+                if (!s.fill.empty() && s.fillOpacity > 0) {
+                    const auto corner = view.map({s.x, s.y});
+                    Color(s.fill, s.fillOpacity).set(cr);
+                    exgl_rectangle(cr, corner.x, corner.y, s.w * view.sx, s.h * view.sy);
+                    exgl_fill(cr);
+                }
+                if (s.stroke.empty()) continue;
+            }
+            outline(path, s, view);
+            if (!box && !s.fill.empty() && s.fillOpacity > 0)
+                raster.fill(path, Paint(s, view), s.evenOdd);
+            if (!s.stroke.empty() && s.strokeOpacity > 0)
+                stroke(cr, path, s, std::sqrt(view.sx * view.sy));
+        }
+        exgl_surface_mark_dirty(exgl_get_target(cr));
+    }
+    exgl_restore(cr);
+    if (exgl_status(cr) != EXGL_STATUS_SUCCESS) {
+        error = exgl_status_to_string(exgl_status(cr));
+        return false;
+    }
+    error.clear();
+    return true;
+}

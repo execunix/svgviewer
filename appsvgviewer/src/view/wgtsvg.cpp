@@ -5,33 +5,35 @@
 
 #include "wgtsvg.h"
 #include "res.h"
-#include <appgl.h>
+#include <exglapi.h>
 #include <algorithm>
 #include <cmath>
 
 namespace {
 
-void paintPaper(cairo_t* cr, WgtSvg::Paper paper, double x, double y, double w, double h) {
+void paintPaper(exgl_t* cr, WgtSvg::Paper paper, double x, double y, double w, double h) {
     // Paint only the visible part, even at high zoom.
     for (int i = 9; i > 0; --i) {
         Ui::color(cr, 0, .035);
-        cairo_rectangle(cr, x - i, y - i + 3, w + i * 2, h + i * 2);
-        cairo_fill(cr);
+        exgl_rectangle(cr, x - i, y - i + 3, w + i * 2, h + i * 2);
+        exgl_fill(cr);
     }
-    cairo_rectangle(cr, x, y, w, h);
-    cairo_clip(cr);
+    exgl_rectangle(cr, x, y, w, h);
+    exgl_clip(cr);
     Ui::color(cr, paper == WgtSvg::Paper::Dark ? 0x303640 : 0xffffff);
-    cairo_paint(cr);
+    exgl_paint(cr);
     if (paper != WgtSvg::Paper::Grid) return;
     double left, top, right, bottom;
-    cairo_clip_extents(cr, &left, &top, &right, &bottom);
+    exgl_clip_extents(cr, &left, &top, &right, &bottom);
     Ui::color(cr, 0xdde2e8);
     for (int row = int(top) / 12; row * 12 < bottom; ++row) {
         for (int col = int(left) / 12; col * 12 < right; ++col) {
-            if ((row + col) % 2) cairo_rectangle(cr, col * 12, row * 12, 12, 12);
+            if ((row + col) % 2) {
+                exgl_rectangle(cr, col * 12, row * 12, 12, 12);
+                exgl_fill(cr);
+            }
         }
     }
-    cairo_fill(cr);
 }
 
 } // namespace
@@ -141,29 +143,33 @@ uint32 WgtSvg::onInput(ExWidget*, ExCbInfo* info) {
 
 bool WgtSvg::prepare(std::string& error) {
     if (!dirty) return true;
-    if (!image || cairo_image_surface_get_width(image.get()) != area.w ||
-        cairo_image_surface_get_height(image.get()) != area.h) {
-        image.reset(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, area.w, area.h));
+    if (!image || exgl_image_surface_get_width(image.get()) != area.w ||
+        exgl_image_surface_get_height(image.get()) != area.h) {
+        image.reset(exgl_image_surface_create(EXGL_FORMAT_ARGB32, area.w, area.h));
     }
-    const std::unique_ptr<cairo_t, decltype(&cairo_destroy)> context(cairo_create(image.get()), cairo_destroy);
-    cairo_t* const cr = context.get();
+    const std::unique_ptr<exgl_t, decltype(&exgl_destroy)> context(exgl_create(image.get()), exgl_destroy);
+    exgl_t* const cr = context.get();
+    if (!cr) {
+        error = "Cannot allocate the SVG viewport.";
+        return false;
+    }
     Ui::color(cr, Ui::Workspace);
-    cairo_paint(cr);
+    exgl_paint(cr);
     if (page->doc.valid()) {
         const double w = page->doc.width() * page->zoomLevel, h = page->doc.height() * page->zoomLevel;
         const double x = std::round((area.w - w) / 2 + page->offsetX);
         const double y = std::round((area.h - h) / 2 + page->offsetY);
         paintPaper(cr, background, x, y, w, h);
-        cairo_translate(cr, x, y);
-        cairo_scale(cr, page->zoomLevel, page->zoomLevel);
+        exgl_translate(cr, x, y);
+        exgl_scale(cr, page->zoomLevel, page->zoomLevel);
         if (!page->doc.render(cr, error)) return false;
     } else {
         Ui::label(cr, "Open an SVG", 0, area.h / 2 - Ui::px(16), area.w, Ui::Ink, true, true);
         Ui::label(cr, "Select a file in Explorer or press Ctrl+O", 0, area.h / 2 + Ui::px(14),
                   area.w, Ui::Muted, false, true);
     }
-    if (cairo_status(cr) != CAIRO_STATUS_SUCCESS) {
-        error = cairo_status_to_string(cairo_status(cr));
+    if (exgl_status(cr) != EXGL_STATUS_SUCCESS) {
+        error = exgl_status_to_string(exgl_status(cr));
         return false;
     }
     dirty = false;
@@ -173,7 +179,7 @@ bool WgtSvg::prepare(std::string& error) {
 void WgtSvg::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* damage) {
     if (!image) return;
     const auto bounds = widget->calcRect();
-    AppGl gl(canvas, damage);
-    cairo_set_source_surface(gl, image.get(), bounds.x, bounds.y);
-    cairo_paint(gl);
+    Exgl gl(canvas, damage);
+    exgl_set_source_surface(gl, image.get(), bounds.x, bounds.y);
+    exgl_paint(gl);
 }

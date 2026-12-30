@@ -6,12 +6,12 @@
             "${workspaceFolder}/extk-1.2/libex2/exgl",
             "${workspaceFolder}/extk-1.2/libex2/extk",
             "${workspaceFolder}/extk-1.2/libex2/exux",
-            "${workspaceFolder}/extk-1.2/appcommon",
+            "${workspaceFolder}/extk-1.2/zlib-1.3.1",
             "${workspaceFolder}/../extk/extk-1.2/libex2/excu",
             "${workspaceFolder}/../extk/extk-1.2/libex2/exgl",
             "${workspaceFolder}/../extk/extk-1.2/libex2/extk",
             "${workspaceFolder}/../extk/extk-1.2/libex2/exux",
-            "${workspaceFolder}/../extk/extk-1.2/appcommon",
+            "${workspaceFolder}/../extk/extk-1.2/zlib-1.3.1",
             "${workspaceFolder}/appsvgviewer/src"
         ]
     },
@@ -21,48 +21,16 @@
             "compilerPath": "g++",
             "intelliSenseMode": "linux-gcc-x64",
             "cppStandard": "c++17",
-            "defines": ["CONF_X11", "CONF_CAIRO=1", "_DEBUG", "DPRINT"],
-            "includePath": [
-                "${viewerIncludes}",
-                "/usr/include/librsvg-2.0",
-                "${workspaceFolder}/.local/include/librsvg-2.0",
-                "/usr/include/cairo",
-                "/usr/include/freetype2",
-                "/usr/include/glib-2.0",
-                "/usr/lib/x86_64-linux-gnu/glib-2.0/include",
-                "/usr/include/libmount",
-                "/usr/include/blkid",
-                "/usr/include/gdk-pixbuf-2.0",
-                "/usr/include/libpng16",
-                "/usr/include/webp",
-                "/usr/include/pixman-1",
-                "/usr/include/pango-1.0",
-                "/usr/include/harfbuzz",
-                "/usr/include/fribidi",
-                "/usr/include/gtk-3.0",
-                "/usr/include/atk-1.0"
-            ]
+            "defines": ["CONF_X11", "_DEBUG", "DPRINT"],
+            "includePath": ["${viewerIncludes}"]
         },
         {
             "name": "Win32",
             "compilerPath": "g++.exe",
             "intelliSenseMode": "windows-gcc-x64",
             "cppStandard": "c++17",
-            "defines": ["WIN32", "CONF_CAIRO=1", "_DEBUG", "DPRINT"],
-            "includePath": [
-                "${viewerIncludes}",
-                "${env:MINGW_PREFIX}/include/librsvg-2.0",
-                "${env:MINGW_PREFIX}/include/cairo",
-                "${env:MINGW_PREFIX}/include/freetype2",
-                "${env:MINGW_PREFIX}/include/glib-2.0",
-                "${env:MINGW_PREFIX}/lib/glib-2.0/include",
-                "${env:MINGW_PREFIX}/include/gdk-pixbuf-2.0",
-                "${env:MINGW_PREFIX}/include/libpng16",
-                "${env:MINGW_PREFIX}/include/pixman-1",
-                "${env:MINGW_PREFIX}/include/pango-1.0",
-                "${env:MINGW_PREFIX}/include/harfbuzz",
-                "${env:MINGW_PREFIX}/include/fribidi"
-            ]
+            "defines": ["WIN32", "_DEBUG", "DPRINT"],
+            "includePath": ["${viewerIncludes}"]
         }
     ]
 }

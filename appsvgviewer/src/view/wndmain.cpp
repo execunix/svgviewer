@@ -209,12 +209,14 @@ uint32 WndMain::onSplitter(ExWidget*, ExCbInfo* info) {
 uint32 WndMain::onLayout(ExWidget*, ExCbInfo* info) {
     const int w = area.w, h = area.h;
     using Ui::px;
+    const int rowHeight = Ui::font() + 2 * Ui::BarPadding;
+    const int top = rowHeight + 2 * Ui::BarPadding;
     // Show only the Open, Copy and Fit icons when space is limited.
     const bool compact = w < px(800);
     const int left = w >= px(976) ? 180 : compact ? 8 : 16;
     const auto position = [&](Action action, int x, int width) {
         const int start = (x < 0 ? w : 0) + px(x);
-        buttons[action].setArea(ExRect(start, px(13), px(x + width) - px(x), px(34)));
+        buttons[action].setArea(ExRect(start, Ui::BarPadding, px(x + width) - px(x), rowHeight));
     };
     position(OpenFile, left, compact ? 42 : 94);
     position(Copy, left + (compact ? 44 : 102), compact ? 42 : 88);
@@ -232,10 +234,9 @@ uint32 WndMain::onLayout(ExWidget*, ExCbInfo* info) {
     const int maximum = buttons[Smaller].area.x - 3 * step - px(4);
     const int fontLeft = std::clamp((w - 3 * step) / 2, minimum, std::max(minimum, maximum));
     for (int i = 0; i < 3; ++i)
-        buttons[FontSmaller + i].setArea(ExRect(fontLeft + i * step, px(13), step, px(34)));
+        buttons[FontSmaller + i].setArea(ExRect(fontLeft + i * step, Ui::BarPadding, step, rowHeight));
 
-    const int top = px(Ui::Header), footer = px(Ui::Footer), tabHeight = px(Ui::Tabs);
-    const int height = std::max(1, h - top - footer);
+    const int height = std::max(1, h - top - rowHeight);
     int sidebar = 0;
     if (tree.isFlagVisible()) {
         const int divider = px(SplitterWidth);
@@ -246,15 +247,15 @@ uint32 WndMain::onLayout(ExWidget*, ExCbInfo* info) {
         sidebar = width + divider;
     }
     const int content = std::max(1, w - sidebar);
-    tabs.arrange(ExRect(sidebar, top, content, tabHeight));
-    svg.arrange(ExRect(sidebar, top + tabHeight, content, std::max(1, height - tabHeight)));
-    status.setArea(ExRect(0, h - footer, w, footer));
+    tabs.arrange(ExRect(sidebar, top, content, rowHeight));
+    svg.arrange(ExRect(sidebar, top + rowHeight, content, std::max(1, height - rowHeight)));
+    status.setArea(ExRect(0, h - rowHeight, w, rowHeight));
     picker.layout(w, h);
     info->subtype = Ex_LayoutDone;
     return Ex_Continue;
 }
 
-void WndMain::command(Action action) {
+void WndMain::command(Action action, bool shapesOnly) {
     if (action == FontSmaller || action == FontReset || action == FontLarger) {
         const int level = action == FontReset ? Ui::DefaultLevel : Ui::level() + (action == FontLarger ? 1 : -1);
         if (Ui::setLevel(level)) {
@@ -276,7 +277,7 @@ void WndMain::command(Action action) {
         }
         return;
     case Copy:
-        copied = copyVector(getHwnd(), svg.document(), error);
+        copied = copyVector(getHwnd(), svg.document(), error, &copiedObjects, shapesOnly);
         buttons[Copy].damage();
         status.damage();
         return;
@@ -316,7 +317,7 @@ bool WndMain::key(ExMsg& msg) {
         case VK_OEM_MINUS: case VK_SUBTRACT: command(FontSmaller); return true;
         case VK_OEM_PLUS: case VK_ADD: command(FontLarger); return true;
         case '0': case VK_NUMPAD0: command(FontReset); return true;
-        case 'C': command(Copy); return true;
+        case 'C': command(Copy, msg.lParam & Ex_KeyModShift); return true;
         case 'W': closeTab(active); return true;
         case 'B': command(Sidebar); return true;
         case VK_TAB:

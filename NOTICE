@@ -8,19 +8,45 @@ EXTK
 Copyright (C) 2007 C.H Park <execunix@gmail.com>
 https://github.com/execunix/extk/tree/main/extk-1.2
 
-The build uses libextk, libex2, and appcommon/appgl.cpp from the separate
-EXTK checkout. See that repository's LICENSE (MPL-2.0), NOTICE, and the
-notices in the individual source files.
+The build uses libex2, including its EXGL renderer, and the widgets in
+libex2/exux (libexux on Windows, libextk on Linux) from the separate
+EXTK checkout.
+See that repository's LICENSE (MPL-2.0), NOTICE, and the notices in the
+individual source files.
 
-The viewer uses librsvg, Cairo, Pango, and other system libraries.
-Their copyright and license notices accompany the respective packages.
+Third-party libraries
 
-NanumGothic.ttf
+All builds statically link FreeType, libpng, and zlib from the EXTK
+checkout. Visual Studio builds also link the Independent JPEG Group's
+JPEG library. The following source paths are relative to extk-1.2/.
+
+FreeType 2.10.1
+Portions of this software are copyright (C) 1996-2019 The FreeType
+Project (www.freetype.org). All rights reserved.
+See freetype-2.10.1/docs/FTL.TXT for the FreeType Project License.
+
+libpng 1.6.37
+Copyright (c) 1995-2019 The PNG Reference Library Authors.
+See libpng-1.6.37/LICENSE for the PNG Reference Library License.
+
+zlib 1.3.1
+Copyright (C) 1995-2022 Jean-loup Gailly and Mark Adler.
+See zlib-1.3.1/LICENSE.
+
+Independent JPEG Group JPEG library, release 7
+Copyright (C) 1991-2009, Thomas G. Lane, Guido Vollbeding.
+This software is based in part on the work of the Independent JPEG Group.
+See jpeg-7/README.
+
+The system and package distributions provide notices for ICU and the
+X11 and XCB libraries.
+
+NanumGothic.ttf and NanumGothicBold.ttf
 Copyright (C) 2011 NHN Corporation. All rights reserved.
 Font designed by Sandoll Communications Inc.
 
-The build copies this font from extk-1.2/appdemo/res/font/.
-The following notice accompanies the same font in the fonts-nanum package.
+The build copies these fonts from extk-1.2/appdemo/res/font/.
+The following notice accompanies the fonts in the fonts-nanum package.
 
 Copyright (c) 2010, NAVER Corporation (http://www.nhncorp.com),
 

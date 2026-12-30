@@ -4,7 +4,7 @@ VisualStudioVersion = 17.0.0.0
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "appsvgviewer", "appsvgviewer\appsvgviewer.vcxproj", "{E5ECDB53-904F-4F0E-BEA3-1F3E211CDAA4}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libextk", "..\..\extk\extk-1.2\build-vs2022\libextk\libextk.vcxproj", "{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libexux", "libexux\libexux.vcxproj", "{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libex2", "..\..\extk\extk-1.2\build-vs2022\libex2\libex2.vcxproj", "{E432E305-55C1-4D55-82C2-81D9E1424D6B}"
 EndProject
@@ -28,10 +28,10 @@ Global
 		{E5ECDB53-904F-4F0E-BEA3-1F3E211CDAA4}.Debug|x64.Build.0 = Debug|x64
 		{E5ECDB53-904F-4F0E-BEA3-1F3E211CDAA4}.Release|x64.ActiveCfg = Release|x64
 		{E5ECDB53-904F-4F0E-BEA3-1F3E211CDAA4}.Release|x64.Build.0 = Release|x64
-		{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}.Debug|x64.ActiveCfg = Debug|x64
-		{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}.Debug|x64.Build.0 = Debug|x64
-		{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}.Release|x64.ActiveCfg = Release|x64
-		{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}.Release|x64.Build.0 = Release|x64
+		{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}.Debug|x64.ActiveCfg = Debug|x64
+		{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}.Debug|x64.Build.0 = Debug|x64
+		{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}.Release|x64.ActiveCfg = Release|x64
+		{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}.Release|x64.Build.0 = Release|x64
 		{E432E305-55C1-4D55-82C2-81D9E1424D6B}.Debug|x64.ActiveCfg = Debug|x64
 		{E432E305-55C1-4D55-82C2-81D9E1424D6B}.Debug|x64.Build.0 = Debug|x64
 		{E432E305-55C1-4D55-82C2-81D9E1424D6B}.Release|x64.ActiveCfg = Release|x64

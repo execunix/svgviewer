@@ -48,11 +48,12 @@ private:
     std::string filename;
     std::string dimensions;
     bool copied = false;
+    bool copiedObjects = false;
     bool fatal = false;
 
     void selectTab(int index, bool reveal);
     void closeTab(int index);
-    void command(Action action);
+    void command(Action action, bool shapesOnly = false);
     int treeWidth(int requested) const noexcept;
     void showResizeCursor(bool show);
     uint32 onSplitter(ExWidget* widget, ExCbInfo* info);

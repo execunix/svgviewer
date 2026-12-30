@@ -30,6 +30,21 @@
     <ClCompile Include="..\..\appsvgviewer\src\res.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\drawing.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\officedrawing.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\svgpath.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\svgxml.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\svgrender.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\appsvgviewer\src\svgdoc.cpp">
       <Filter>Source</Filter>
     </ClCompile>
@@ -54,9 +69,6 @@
     <ClCompile Include="..\..\appsvgviewer\src\watch.cpp">
       <Filter>Source</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\extk\extk-1.2\appcommon\appgl.cpp">
-      <Filter>EXTK</Filter>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\appsvgviewer\src\appsvgviewer.h">
@@ -75,6 +87,15 @@
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="..\..\appsvgviewer\src\res.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\drawing.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\svgpath.h">
+      <Filter>Source</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\svgxml.h">
       <Filter>Source</Filter>
     </ClInclude>
     <ClInclude Include="..\..\appsvgviewer\src\svgdoc.h">
@@ -98,15 +119,15 @@
     <ClInclude Include="..\..\appsvgviewer\src\watch.h">
       <Filter>Source</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\extk\extk-1.2\appcommon\appgl.h">
-      <Filter>EXTK</Filter>
-    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\appsvgviewer\res\Alpine.svg">
       <Filter>Resources</Filter>
     </None>
     <None Include="..\..\..\extk\extk-1.2\appdemo\res\font\NanumGothic.ttf">
+      <Filter>Resources</Filter>
+    </None>
+    <None Include="..\..\..\extk\extk-1.2\appdemo\res\font\NanumGothicBold.ttf">
       <Filter>Resources</Filter>
     </None>
   </ItemGroup>

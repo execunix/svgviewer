@@ -5,7 +5,8 @@
 
 #include "svgdoc.h"
 
-#include <gio/gio.h>
+#include <zlib.h>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -23,7 +24,7 @@ void check(bool ok, const char* message) {
 }
 
 void writeFile(const std::string& path, const std::string& data) {
-    std::ofstream file(path);
+    std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
     file << data;
     file.close();
     check(file.good(), "writing test SVG");
@@ -38,16 +39,19 @@ void checkSize(const std::string& path, const std::string& attributes, double w,
 }
 
 void checkCopy(const std::string& path) {
-    const std::string xml = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='48'/>";
+    std::string xml = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='48'/>";
 
-    auto* gzip = g_zlib_compressor_new(G_ZLIB_COMPRESSOR_FORMAT_GZIP, -1);
+    z_stream gzip{};
     char compressed[512]{};
-    gsize read = 0, bytes = 0;
-    const auto result = g_converter_convert(G_CONVERTER(gzip), xml.data(), xml.size(),
-                                             compressed, sizeof(compressed), G_CONVERTER_INPUT_AT_END,
-                                             &read, &bytes, nullptr);
-    g_object_unref(gzip);
-    check(result == G_CONVERTER_FINISHED && read == xml.size(), "compress clipboard fixture");
+    check(deflateInit2(&gzip, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 16 + MAX_WBITS, 8, Z_DEFAULT_STRATEGY)
+          == Z_OK, "initialize compression");
+    gzip.next_in = reinterpret_cast<Bytef*>(xml.data());
+    gzip.avail_in = static_cast<uInt>(xml.size());
+    gzip.next_out = reinterpret_cast<Bytef*>(compressed);
+    gzip.avail_out = sizeof(compressed);
+    check(deflate(&gzip, Z_FINISH) == Z_STREAM_END, "compress clipboard fixture");
+    const auto bytes = gzip.total_out;
+    deflateEnd(&gzip);
     SvgDoc doc;
     std::string data, error;
     check(!doc.svgData(data, error) && !error.empty(), "cannot copy an empty page");
@@ -56,6 +60,11 @@ void checkCopy(const std::string& path) {
     writeFile(path, std::string(compressed, bytes));
     check(doc.svgData(data, error) && data == xml, "copy the opened source after the file changes");
     check(doc.load(path, error), "open SVGZ");
+    writeFile(path, std::string(compressed, bytes - 1));
+    check(!doc.load(path, error) && !error.empty(), "reject truncated SVGZ");
+    compressed[bytes - 8] ^= 1;
+    writeFile(path, std::string(compressed, bytes));
+    check(!doc.load(path, error) && !error.empty(), "reject invalid gzip CRC");
     writeFile(path, "<svg");
     check(!doc.load(path, error), "reject replacement");
     data.clear();
@@ -64,28 +73,57 @@ void checkCopy(const std::string& path) {
 
 void checkRender(const SvgDoc& doc) {
     uint32_t pixels[32][48]{};
-    cairo_surface_t* const image = cairo_image_surface_create_for_data(
-        reinterpret_cast<unsigned char*>(pixels), CAIRO_FORMAT_ARGB32, 48, 32, sizeof(pixels[0]));
-    cairo_t* const cr = cairo_create(image);
-    cairo_translate(cr, 4, 6);
-    cairo_scale(cr, 2, 2);
+    exgl_surface_t* const image = exgl_image_surface_create_for_data(
+        reinterpret_cast<unsigned char*>(pixels), EXGL_FORMAT_ARGB32, 48, 32, sizeof(pixels[0]));
+    exgl_t* const cr = exgl_create(image);
+    exgl_translate(cr, 4, 6);
+    exgl_scale(cr, 2, 2);
     std::string error;
     check(doc.render(cr, error) && error.empty(), "rendering after a failed open");
-    cairo_surface_flush(image);
+    exgl_surface_flush(image);
     check(pixels[12][3] == 0 && pixels[12][4] == 0xff3377cc && pixels[12][23] == 0xff3377cc
           && pixels[12][24] == 0 && pixels[26][10] == 0, "scaled viewBox, offset and alpha");
-    cairo_restore(cr); // No matching save. Exercise a failed drawing context.
-    check(!doc.render(cr, error) && !error.empty(), "Cairo error");
-    cairo_destroy(cr);
-    cairo_surface_destroy(image);
+    exgl_restore(cr); // No matching save. Exercise a failed drawing context.
+    check(!doc.render(cr, error) && !error.empty(), "invalid EXGL context");
+    exgl_destroy(cr);
+    exgl_surface_destroy(image);
+}
+
+void checkArtwork(const std::string& path) {
+    std::string svg = "<svg width='40' height='32'><defs><linearGradient id='g'>"
+        "<stop stop-color='red'/><stop offset='100%' stop-color='blue'/></linearGradient></defs>"
+        "<rect width='40' height='8' fill='url(#g)'/>"
+        "<path d='M1 10";
+    for (int i = 0; i < 100; ++i) svg += "h.35";
+    svg += " V30 H1 Z M12 14H25V26H12Z' fill='#008800' fill-rule='evenodd'/>"
+           "<circle cx='18' cy='20' r='3' fill='red' opacity='.5'/></svg>";
+    writeFile(path, svg);
+    SvgDoc doc;
+    std::string error;
+    check(doc.load(path, error), "load gradient and compound path");
+    uint32_t pixels[32][40]{};
+    auto* image = exgl_image_surface_create_for_data(reinterpret_cast<unsigned char*>(pixels),
+        EXGL_FORMAT_ARGB32, 40, 32, sizeof(pixels[0]));
+    auto* cr = exgl_create(image);
+    exgl_rectangle(cr, 2, 1, 35, 30);
+    exgl_clip(cr);
+    check(doc.render(cr, error), "render compound path");
+    check(!pixels[4][1] && !pixels[0][15] && !pixels[4][37], "respect viewport clip");
+    check((pixels[4][3] & 255) < 32 && (pixels[4][36] & 255) > 223, "red to blue gradient");
+    check(pixels[20][5] == 0xff008800 && pixels[20][14] == 0, "long path and even-odd hole");
+    check((pixels[20][18] >> 24) == 128, "half opacity");
+    exgl_destroy(cr);
+    exgl_surface_destroy(image);
 }
 
 } // namespace
 
 int main() {
     namespace fs = std::filesystem;
-    std::string dir = (fs::temp_directory_path() / "svgdoc-XXXXXX").string();
-    check(mkdtemp(dir.data()) != nullptr, "creating test directory");
+    const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto folder = fs::temp_directory_path() / ("svgdoc-" + std::to_string(unique));
+    check(fs::create_directory(folder), "creating test directory");
+    const auto dir = folder.u8string();
     const std::string path = dir + u8"/\uadf8\ub9bc 1.svg";
     const std::string bad = dir + "/bad.svg";
 
@@ -109,8 +147,24 @@ int main() {
     checkSize(path, "", 300, 150);
     check(doc.load(doc.path(), error) && doc.width() == 300, "reloading the current path");
     checkCopy(path);
-    fs::remove(bad);
-    fs::remove(path);
-    fs::remove(dir);
+    checkArtwork(path);
+    writeFile(path, "<svg><rect width='10' height='10'/><image href='photo.jpg'/></svg>");
+    check(doc.load(path, error) && doc.partial(), "warn about omitted artwork");
+    writeFile(path, "<svg width='24' height='24'><defs><radialGradient id='rad'>"
+                    "<stop stop-color='red'/><stop offset='1' stop-color='blue'/>"
+                    "</radialGradient></defs><style>.disk {fill:url(#rad)}</style>"
+                    "<circle class='disk' r='11' cx='12' cy='12'/></svg>");
+    check(doc.load(path, error) && !doc.partial(), "reset preview warning");
+    auto* image = exgl_image_surface_create(EXGL_FORMAT_ARGB32, 24, 24);
+    auto* cr = exgl_create(image);
+    check(doc.render(cr, error), "CSS and radial gradient");
+    const auto* row = reinterpret_cast<const uint32_t*>(exgl_image_surface_get_data(image) +
+        12 * exgl_image_surface_get_stride(image));
+    check((row[12] & 255) < 32 && (row[22] & 255) > 220, "radial gradient from center to edge");
+    exgl_destroy(cr);
+    exgl_surface_destroy(image);
+    fs::remove(fs::u8path(bad));
+    fs::remove(fs::u8path(path));
+    fs::remove(folder);
     std::puts("svgdoc_test: passed");
 }

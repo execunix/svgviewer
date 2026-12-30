@@ -25,7 +25,8 @@ void usage(FILE* output) {
                "Without a file, open the bundled example.\n"
                "Ctrl+Tab  Next tab     Ctrl+W  Close tab     Ctrl+B  Explorer\n"
                "Ctrl+plus/minus  UI font size     Ctrl+0  Reset UI font     Shift+wheel  Scroll tree sideways\n"
-               "Ctrl+O  Open     Ctrl+C  Copy vector     R  Reload     F  Fit     1  Actual size\n"
+               "Ctrl+O  Open     Ctrl+C  Copy shapes and SVG     Ctrl+Shift+C  Shapes only\n"
+               "R  Reload     F  Fit     1  Actual size\n"
                "+/- or wheel  Zoom     Drag or arrows  Pan     B  Background     Esc  Quit\n",
                output);
 }

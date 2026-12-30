@@ -4,27 +4,43 @@
  */
 
 #include "res.h"
-#include <pango/pangocairo.h>
+#include <exglfont.h>
+#include <exiconv.h>
 #include <exux2.h>
 #include <explat.h>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 
 constexpr int fontSizes[] = {9, 11, 13, 15, 17};
 int fontLevel = Ui::DefaultLevel;
-PangoLayout* measure = nullptr;
 
-void configureText(PangoLayout* layout, const std::string& text, double size, bool bold) {
-    auto* const font = pango_font_description_new();
-    pango_font_description_set_family(font, "Lato, Noto Sans CJK KR, Segoe UI, sans");
-    pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
-    if (bold) pango_font_description_set_weight(font, PANGO_WEIGHT_BOLD);
-    pango_layout_set_font_description(layout, font);
-    pango_font_description_free(font);
-    pango_layout_set_single_paragraph_mode(layout, true);
-    pango_layout_set_text(layout, text.c_str(), -1);
+Exgl::FontFace* face(bool bold) {
+    return ExRes::get().font(bold ? "bold" : "");
+}
+
+// Keep both ends of a filename, including its extension. Split only between code points.
+std::string shorten(const std::string& text, int width, bool bold) {
+    std::u32string chars;
+    if (!exUtf8ToU32(text, chars)) return {};
+    std::string result;
+    size_t low = 0, high = chars.size();
+    while (low < high) {
+        const size_t keep = low + (high - low) / 2;
+        auto parts = chars.substr(0, (keep + 1) / 2);
+        parts += U'\u2026';
+        parts.append(chars, chars.size() - keep / 2);
+        std::string candidate;
+        if (exU32ToUtf8(parts, candidate) && Ui::textWidth(candidate, bold) <= width) {
+            result = std::move(candidate);
+            low = keep + 1;
+        } else {
+            high = keep;
+        }
+    }
+    return result;
 }
 
 std::string resourceDir() {
@@ -66,26 +82,25 @@ int Ui::treeRowHeight() noexcept {
 }
 
 int Ui::textWidth(const std::string& text, bool bold) {
-    if (!measure) {
-        auto* context = pango_font_map_create_context(pango_cairo_font_map_get_default());
-        measure = pango_layout_new(context);
-        g_object_unref(context);
-    }
-    configureText(measure, text, font(), bold);
-    int width = 0;
-    pango_layout_get_pixel_size(measure, &width, nullptr);
-    return width;
+    Exgl::TextExtents extents{};
+    exglTextExtents(face(bold), font(), text.c_str(), &extents);
+    return static_cast<int>(std::ceil(extents.x_advance));
 }
 
 bool initRes() {
     fontLevel = Ui::DefaultLevel;
     ExTheme::get() = {0xfff1f4f8U, 0xffa7b2c2U, 0xff74e4c1U, 0xff191c21U,
                       0xff363d46U, 0xff49525fU, Ui::font(), 6};
-    return ExRes::get().ensureDefaultFont(resourceDir());
+    auto& resources = ExRes::get();
+    const auto dir = resourceDir();
+    if (!resources.ensureDefaultFont(dir)) return false;
+    std::string error;
+    // ExRes falls back to the default face when the bold file is unavailable.
+    resources.loadFont("bold", exJoinPath(dir, "font/NanumGothicBold.ttf"), error);
+    return true;
 }
 
 void finiRes() {
-    g_clear_object(&measure);
     ExRes::get().clear();
 }
 
@@ -93,45 +108,56 @@ std::string sampleFile() {
     return exJoinPath(resourceDir(), "Alpine.svg");
 }
 
-void Ui::color(cairo_t* cr, unsigned rgb, double alpha) {
-    cairo_set_source_rgba(cr, ((rgb >> 16) & 255) / 255., ((rgb >> 8) & 255) / 255.,
-                          (rgb & 255) / 255., alpha);
+void Ui::color(exgl_t* cr, unsigned rgb, double alpha) {
+    exgl_set_source_rgba(cr, ((rgb >> 16) & 255) / 255., ((rgb >> 8) & 255) / 255.,
+                         (rgb & 255) / 255., alpha);
 }
 
-void Ui::box(cairo_t* cr, double x, double y, double w, double h, double radius, unsigned rgb) {
+void Ui::box(exgl_t* cr, double x, double y, double w, double h, double radius, unsigned rgb) {
     constexpr double halfPi = 1.5707963267948966;
     color(cr, rgb);
     if (radius > 0) {
-        cairo_new_sub_path(cr);
-        cairo_arc(cr, x + w - radius, y + radius, radius, -halfPi, 0.);
-        cairo_arc(cr, x + w - radius, y + h - radius, radius, 0., halfPi);
-        cairo_arc(cr, x + radius, y + h - radius, radius, halfPi, halfPi * 2);
-        cairo_arc(cr, x + radius, y + radius, radius, halfPi * 2, halfPi * 3);
-        cairo_close_path(cr);
+        exgl_new_sub_path(cr);
+        exgl_arc(cr, x + w - radius, y + radius, radius, -halfPi, 0.);
+        exgl_arc(cr, x + w - radius, y + h - radius, radius, 0., halfPi);
+        exgl_arc(cr, x + radius, y + h - radius, radius, halfPi, halfPi * 2);
+        exgl_arc(cr, x + radius, y + radius, radius, halfPi * 2, halfPi * 3);
+        exgl_close_path(cr);
     } else {
-        cairo_rectangle(cr, x, y, w, h);
+        exgl_rectangle(cr, x, y, w, h);
     }
-    cairo_fill(cr);
+    exgl_fill(cr);
 }
 
-void Ui::label(cairo_t* cr, const std::string& text, int x, int centerY, int width,
+void Ui::label(exgl_t* cr, const std::string& text, int x, int centerY, int width,
                unsigned rgb, bool bold, bool center) {
     if (width <= 0 || text.empty()) return;
-    auto* const layout = pango_cairo_create_layout(cr);
-    configureText(layout, text, font(), bold);
-    pango_layout_set_width(layout, width * PANGO_SCALE);
-    pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_MIDDLE);
-    if (center) pango_layout_set_alignment(layout, PANGO_ALIGN_CENTER);
-    // Use the ink bounds so fallback fonts with tall line metrics stay centered.
-    PangoRectangle ink{};
-    pango_layout_get_pixel_extents(layout, &ink, nullptr);
+    auto* const typeface = face(bold);
+    const char* shown = text.c_str();
+    Exgl::TextExtents ink{};
+    exglTextExtents(typeface, font(), shown, &ink);
+    std::string compact;
+    if (ink.x_advance > width) {
+        compact = shorten(text, width, bold);
+        if (compact.empty()) return;
+        shown = compact.c_str();
+        exglTextExtents(typeface, font(), shown, &ink);
+    }
+    // Mixed scripts can extend above and below the nominal size. EXGL scales
+    // the baseline position only, so fit the glyphs by selecting a smaller face size.
+    int pixels = font();
+    while (ink.height > font() && pixels > 1) {
+        --pixels;
+        exglTextExtents(typeface, pixels, shown, &ink);
+    }
     const int top = centerY - font() / 2;
-    cairo_save(cr);
-    cairo_translate(cr, x, top + std::max(0, font() - ink.height) / 2);
-    if (ink.height > font()) cairo_scale(cr, 1., static_cast<double>(font()) / ink.height);
-    cairo_move_to(cr, 0, -ink.y);
+    exgl_save(cr);
+    exgl_rectangle(cr, x, top, width, font());
+    exgl_clip(cr);
+    exgl_set_font_face(cr, typeface);
+    exgl_set_font_size(cr, pixels);
     color(cr, rgb);
-    pango_cairo_show_layout(cr, layout);
-    cairo_restore(cr);
-    g_object_unref(layout);
+    if (center) x += static_cast<int>((width - ink.x_advance) / 2);
+    exglText(cr, shown, x, top + std::floor((font() - ink.height) / 2) - ink.y_bearing);
+    exgl_restore(cr);
 }

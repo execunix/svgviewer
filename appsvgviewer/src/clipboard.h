@@ -9,7 +9,7 @@
 #include "svgdoc.h"
 #include <extk2.h>
 
-bool copyVector(HWND owner, const SvgDoc& doc, std::string& error);
+bool copyVector(HWND owner, const SvgDoc& doc, std::string& error, bool* objects = nullptr, bool shapesOnly = false);
 
 #ifdef CONF_X11
 void releaseClipboard();

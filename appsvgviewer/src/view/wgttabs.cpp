@@ -5,7 +5,6 @@
 
 #include "wgttabs.h"
 #include "res.h"
-#include <appgl.h>
 #include <explat.h>
 #include <algorithm>
 #include <cstdlib>
@@ -14,22 +13,27 @@
 
 namespace {
 
+constexpr int IndicatorHeight = 2;
+
 int tabWidth() noexcept { return Ui::px(184); }
 int arrowWidth() noexcept { return Ui::px(32); }
 int closeInset() noexcept { return Ui::px(20); }
 
-void drawArrow(cairo_t* cr, int x, int y, int direction, bool enabled, bool hover) {
-    cairo_save(cr);
-    cairo_translate(cr, x, y);
-    const int half = Ui::px(13);
-    if (enabled && hover) Ui::box(cr, -half, -half, 2 * half, 2 * half, Ui::px(5), 0x393f49);
-    cairo_scale(cr, Ui::iconScale(), Ui::iconScale());
+void drawHover(exgl_t* cr, int x, int halfWidth, int height, unsigned color) {
+    Ui::box(cr, x - halfWidth, IndicatorHeight, 2 * halfWidth, height - 2 * IndicatorHeight, Ui::px(5), color);
+}
+
+void drawArrow(exgl_t* cr, int x, int height, int direction, bool enabled, bool hover) {
+    exgl_save(cr);
+    if (enabled && hover) drawHover(cr, x, Ui::px(13), height, 0x393f49);
+    exgl_translate(cr, x, height / 2.);
+    exgl_scale(cr, Ui::iconScale(), Ui::iconScale());
     Ui::color(cr, enabled ? Ui::Ink : 0x59616b);
-    cairo_move_to(cr, -2 * direction, -4);
-    cairo_line_to(cr, 3 * direction, 0);
-    cairo_line_to(cr, -2 * direction, 4);
-    cairo_stroke(cr);
-    cairo_restore(cr);
+    exgl_move_to(cr, -2 * direction, -4);
+    exgl_line_to(cr, 3 * direction, 0);
+    exgl_line_to(cr, -2 * direction, 4);
+    exgl_stroke(cr);
+    exgl_restore(cr);
 }
 
 } // namespace
@@ -135,19 +139,19 @@ uint32 WgtTabs::onInput(ExWidget*, ExCbInfo* info) {
 }
 
 void WgtTabs::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* damage) {
-    AppGl gl(canvas, damage);
+    Exgl gl(canvas, damage);
     const auto rect = widget->calcRect();
     const int center = rect.h / 2, width = page();
-    cairo_translate(gl, rect.x, rect.y);
+    exgl_translate(gl, rect.x, rect.y);
     Ui::box(gl, 0, 0, rect.w, rect.h, 0, 0x20242b);
     Ui::box(gl, 0, rect.h - 1, rect.w, 1, 0, Ui::Edge);
-    cairo_set_line_width(gl, 1.3);
-    cairo_set_line_cap(gl, CAIRO_LINE_CAP_ROUND);
-    cairo_set_line_join(gl, CAIRO_LINE_JOIN_ROUND);
+    exgl_set_line_width(gl, 1.3);
+    exgl_set_line_cap(gl, EXGL_LINE_CAP_ROUND);
+    exgl_set_line_join(gl, EXGL_LINE_JOIN_ROUND);
 
-    cairo_save(gl);
-    cairo_rectangle(gl, 0, 0, width, rect.h);
-    cairo_clip(gl);
+    exgl_save(gl);
+    exgl_rectangle(gl, 0, 0, width, rect.h);
+    exgl_clip(gl);
     for (int i = firstPixel / tabWidth(); i < static_cast<int>(labels.size()); ++i) {
         const int x = i * tabWidth() - firstPixel;
         if (x >= width) break;
@@ -156,29 +160,28 @@ void WgtTabs::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* d
         const int cross = x + tabWidth() - closeInset();
         if (selected || over) Ui::box(gl, x, 0, tabWidth(), rect.h - 1, 0, selected ? 0x2c323b : Ui::Panel);
         Ui::box(gl, x + tabWidth() - 1, 0, 1, rect.h, 0, Ui::Edge);
-        if (selected) Ui::box(gl, x, rect.h - 2, tabWidth() - 1, 2, 0, Ui::Accent);
+        if (selected) Ui::box(gl, x, rect.h - IndicatorHeight, tabWidth() - 1, IndicatorHeight, 0, Ui::Accent);
         const unsigned ink = selected || over ? Ui::Ink : Ui::Muted;
         Ui::label(gl, labels[i], x + Ui::px(15), center, tabWidth() - Ui::px(51), ink, selected);
-        cairo_save(gl);
-        cairo_translate(gl, cross, center);
-        const int half = Ui::px(11);
+        exgl_save(gl);
         if (over && hover.part == Part::Close)
-            Ui::box(gl, -half, -half, 2 * half, 2 * half, Ui::px(5), 0x464e59);
-        cairo_scale(gl, Ui::iconScale(), Ui::iconScale());
+            drawHover(gl, cross, Ui::px(11), rect.h, 0x464e59);
+        exgl_translate(gl, cross, rect.h / 2.);
+        exgl_scale(gl, Ui::iconScale(), Ui::iconScale());
         Ui::color(gl, ink);
-        cairo_move_to(gl, -4, -4);
-        cairo_line_to(gl, 4, 4);
-        cairo_move_to(gl, 4, -4);
-        cairo_line_to(gl, -4, 4);
-        cairo_stroke(gl);
-        cairo_restore(gl);
+        exgl_move_to(gl, -4, -4);
+        exgl_line_to(gl, 4, 4);
+        exgl_move_to(gl, 4, -4);
+        exgl_line_to(gl, -4, 4);
+        exgl_stroke(gl);
+        exgl_restore(gl);
     }
-    cairo_restore(gl);
+    exgl_restore(gl);
 
     if (width < rect.w) {
         Ui::box(gl, width, 0, 1, rect.h, 0, Ui::Edge);
         const int x = width + arrowWidth() / 2;
-        drawArrow(gl, x, center, -1, firstPixel > 0, hover.part == Part::Previous);
-        drawArrow(gl, x + arrowWidth(), center, 1, firstPixel < limit(), hover.part == Part::Next);
+        drawArrow(gl, x, rect.h, -1, firstPixel > 0, hover.part == Part::Previous);
+        drawArrow(gl, x + arrowWidth(), rect.h, 1, firstPixel < limit(), hover.part == Part::Next);
     }
 }

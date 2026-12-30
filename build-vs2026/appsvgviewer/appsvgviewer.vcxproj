@@ -37,6 +37,11 @@
     <ClCompile Include="..\..\appsvgviewer\src\files.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\lcdout.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\res.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\drawing.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\officedrawing.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\svgpath.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\svgxml.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\svgrender.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\svgdoc.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\view\wgtopen.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\view\wgtsvg.cpp" />
@@ -45,7 +50,6 @@
     <ClCompile Include="..\..\appsvgviewer\src\view\wndmain.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\view\wndtitle.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\watch.cpp" />
-    <ClCompile Include="..\..\..\extk\extk-1.2\appcommon\appgl.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\appsvgviewer\src\appsvgviewer.h" />
@@ -54,6 +58,9 @@
     <ClInclude Include="..\..\appsvgviewer\src\input.h" />
     <ClInclude Include="..\..\appsvgviewer\src\lcdout.h" />
     <ClInclude Include="..\..\appsvgviewer\src\res.h" />
+    <ClInclude Include="..\..\appsvgviewer\src\drawing.h" />
+    <ClInclude Include="..\..\appsvgviewer\src\svgpath.h" />
+    <ClInclude Include="..\..\appsvgviewer\src\svgxml.h" />
     <ClInclude Include="..\..\appsvgviewer\src\svgdoc.h" />
     <ClInclude Include="..\..\appsvgviewer\src\view\wgtopen.h" />
     <ClInclude Include="..\..\appsvgviewer\src\view\wgtsvg.h" />
@@ -61,15 +68,15 @@
     <ClInclude Include="..\..\appsvgviewer\src\view\wgttree.h" />
     <ClInclude Include="..\..\appsvgviewer\src\view\wndmain.h" />
     <ClInclude Include="..\..\appsvgviewer\src\watch.h" />
-    <ClInclude Include="..\..\..\extk\extk-1.2\appcommon\appgl.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\appsvgviewer\res\Alpine.svg" />
     <None Include="..\..\..\extk\extk-1.2\appdemo\res\font\NanumGothic.ttf" />
+    <None Include="..\..\..\extk\extk-1.2\appdemo\res\font\NanumGothicBold.ttf" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\extk\extk-1.2\build-vs2026\libextk\libextk.vcxproj">
-      <Project>{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}</Project>
+    <ProjectReference Include="..\libexux\libexux.vcxproj">
+      <Project>{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>

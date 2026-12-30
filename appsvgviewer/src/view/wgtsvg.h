@@ -7,6 +7,7 @@
 #define __wgtsvg_h__
 
 #include <extk2.h>
+#include <memory>
 #include "svgdoc.h"
 
 class WgtSvg final : public ExWidget {
@@ -38,7 +39,7 @@ public:
 private:
     Page empty;
     Page* page = &empty;
-    std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy)> image{nullptr, cairo_surface_destroy};
+    std::unique_ptr<exgl_surface_t, decltype(&exgl_surface_destroy)> image{nullptr, exgl_surface_destroy};
     Paper background = Paper::White;
     bool dirty = true;
     ExPoint last{0};

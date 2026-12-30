@@ -5,7 +5,6 @@
 
 #include "wgttree.h"
 #include "res.h"
-#include <appgl.h>
 #include <explat.h>
 #include <algorithm>
 #include <cmath>
@@ -25,16 +24,16 @@ int iconOffset() noexcept { return Ui::font() / 2 + 1; }
 int labelOffset() noexcept { return iconOffset() + Ui::font() + px(3); }
 
 // Each icon occupies a font-sized square with one pixel above and below.
-void beginIcon(cairo_t* cr, int x, int top) {
-    cairo_save(cr);
-    cairo_translate(cr, x, top + 1);
-    cairo_scale(cr, Ui::iconScale(), Ui::iconScale());
-    cairo_set_line_width(cr, 1.);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+void beginIcon(exgl_t* cr, int x, int top) {
+    exgl_save(cr);
+    exgl_translate(cr, x, top + 1);
+    exgl_scale(cr, Ui::iconScale(), Ui::iconScale());
+    exgl_set_line_width(cr, 1.);
+    exgl_set_line_cap(cr, EXGL_LINE_CAP_ROUND);
+    exgl_set_line_join(cr, EXGL_LINE_JOIN_ROUND);
 }
 
-void drawActions(cairo_t* cr, int w, int hover) {
+void drawActions(exgl_t* cr, int w, int hover) {
     const int left = actionsLeft(w);
     Ui::label(cr, "EXPLORER", px(6), treeRowHeight() / 2, left - px(8), Ui::Muted, true);
     for (int i = 0; i < 3; ++i) {
@@ -44,45 +43,45 @@ void drawActions(cairo_t* cr, int w, int hover) {
         Ui::color(cr, Ui::Muted);
         switch (GoHome - i) {
         case GoHome:
-            cairo_move_to(cr, .5, 4.5);
-            cairo_line_to(cr, 5, .5);
-            cairo_line_to(cr, 9.5, 4.5);
-            cairo_move_to(cr, 1.5, 4);
-            cairo_line_to(cr, 1.5, 9.5);
-            cairo_line_to(cr, 8.5, 9.5);
-            cairo_line_to(cr, 8.5, 4);
+            exgl_move_to(cr, .5, 4.5);
+            exgl_line_to(cr, 5, .5);
+            exgl_line_to(cr, 9.5, 4.5);
+            exgl_move_to(cr, 1.5, 4);
+            exgl_line_to(cr, 1.5, 9.5);
+            exgl_line_to(cr, 8.5, 9.5);
+            exgl_line_to(cr, 8.5, 4);
             break;
         case Refresh:
-            cairo_arc(cr, 5, 5, 4.25, -.5, 4.45);
-            cairo_move_to(cr, 8.5, .5);
-            cairo_line_to(cr, 8.5, 3.5);
-            cairo_line_to(cr, 5.5, 3.5);
+            exgl_arc(cr, 5, 5, 4.25, -.5, 4.45);
+            exgl_move_to(cr, 8.5, .5);
+            exgl_line_to(cr, 8.5, 3.5);
+            exgl_line_to(cr, 5.5, 3.5);
             break;
         case Collapse:
-            cairo_rectangle(cr, 2.5, 2.5, 7, 7);
-            cairo_move_to(cr, .5, 7);
-            cairo_line_to(cr, .5, .5);
-            cairo_line_to(cr, 7, .5);
-            cairo_move_to(cr, 4.5, 6);
-            cairo_line_to(cr, 7.5, 6);
+            exgl_rectangle(cr, 2.5, 2.5, 7, 7);
+            exgl_move_to(cr, .5, 7);
+            exgl_line_to(cr, .5, .5);
+            exgl_line_to(cr, 7, .5);
+            exgl_move_to(cr, 4.5, 6);
+            exgl_line_to(cr, 7.5, 6);
             break;
         }
-        cairo_stroke(cr);
-        cairo_restore(cr);
+        exgl_stroke(cr);
+        exgl_restore(cr);
     }
 }
 
-void drawIcon(cairo_t* cr, const FileRow& row, int x, int top) {
+void drawIcon(exgl_t* cr, const FileRow& row, int x, int top) {
     if (row.folder) {
         beginIcon(cr, x - Ui::font() / 2, top);
         Ui::color(cr, Ui::Muted);
-        cairo_translate(cr, 5, 5);
-        if (row.expanded) cairo_rotate(cr, 1.5707963267948966);
-        cairo_move_to(cr, -1.5, -3);
-        cairo_line_to(cr, 1.5, 0);
-        cairo_line_to(cr, -1.5, 3);
-        cairo_stroke(cr);
-        cairo_restore(cr);
+        exgl_translate(cr, 5, 5);
+        if (row.expanded) exgl_rotate(cr, 1.5707963267948966);
+        exgl_move_to(cr, -1.5, -3);
+        exgl_line_to(cr, 1.5, 0);
+        exgl_line_to(cr, -1.5, 3);
+        exgl_stroke(cr);
+        exgl_restore(cr);
     }
     beginIcon(cr, x + iconOffset(), top);
     if (row.folder) {
@@ -92,13 +91,13 @@ void drawIcon(cairo_t* cr, const FileRow& row, int x, int top) {
         Ui::box(cr, 0, 3, 10, 1, 0, 0xbb955b);
     } else {
         Ui::color(cr, Ui::Accent);
-        cairo_move_to(cr, 1.5, 8.5);
-        cairo_curve_to(cr, 2, 1, 8, 9, 8.5, 1.5);
-        cairo_stroke(cr);
+        exgl_move_to(cr, 1.5, 8.5);
+        exgl_curve_to(cr, 2, 1, 8, 9, 8.5, 1.5);
+        exgl_stroke(cr);
         Ui::box(cr, 0, 7, 3, 3, .75, Ui::Accent);
         Ui::box(cr, 7, 0, 3, 3, .75, Ui::Accent);
     }
-    cairo_restore(cr);
+    exgl_restore(cr);
 }
 
 } // namespace
@@ -358,16 +357,16 @@ uint32 WgtTree::onInput(ExWidget*, ExCbInfo* info) {
 }
 
 void WgtTree::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* damage) {
-    AppGl gl(canvas, damage);
+    Exgl gl(canvas, damage);
     const auto r = widget->calcRect();
-    cairo_translate(gl, r.x, r.y);
+    exgl_translate(gl, r.x, r.y);
     Ui::box(gl, 0, 0, r.w, r.h, 0, Sidebar);
     drawActions(gl, r.w, hover);
 
     // Clip rows as a single viewport. The header, selection and scrollbars stay fixed.
-    cairo_save(gl);
-    cairo_rectangle(gl, 0, treeRowHeight(), viewWidth(), viewHeight());
-    cairo_clip(gl);
+    exgl_save(gl);
+    exgl_rectangle(gl, 0, treeRowHeight(), viewWidth(), viewHeight());
+    exgl_clip(gl);
     const int height = treeRowHeight();
     for (int i = first; i < count() && i <= first + page(); ++i) {
         const auto& row = tree.rows()[i];
@@ -387,7 +386,7 @@ void WgtTree::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* d
         Ui::label(gl, row.name, label, middle, contentWidth - left - label,
                   selected ? Ui::Accent : Ui::Ink, selected);
     }
-    cairo_restore(gl);
+    exgl_restore(gl);
 
     if (!error.empty()) {
         Ui::label(gl, error, px(6), treeRowHeight() + viewHeight() + height / 2, r.w - px(12), 0xffaaa2);

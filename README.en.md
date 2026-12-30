@@ -1,12 +1,13 @@
 # svgviewer
 
-[한국어](README.md) · [User guide and screenshots](docs/README.en.md)
+[한국어](README.md) · [User guide](docs/README.en.md) · [Windows builds](#build-and-run-on-windows) · [Troubleshooting](#troubleshoot-visual-studio)
 
 svgviewer is an EXTK app for browsing SVG and SVGZ files in tabs on Linux with X11 and on Windows.
 The explorer on the left starts at `/` on Linux and **This PC** on Windows.
 It expands and selects the working directory where you launched the app.
 Scrolling the wheel over the tab bar moves the tabs horizontally while keeping the active document
 and its zoom level unchanged.
+To edit text and shapes on a slide, [copy shapes only with Ctrl+Shift+C](docs/README.en.md#copy-an-svg-to-another-app).
 
 ![Main window showing the launch directory and sample SVG](docs/img/overview.png)
 
@@ -15,29 +16,27 @@ and its zoom level unchanged.
 Install Git and open a Linux terminal, PowerShell on Windows, or an MSYS2 UCRT64 shell.
 Start in the parent directory where you want to keep both repositories.
 Clone [extk](https://github.com/execunix/extk) first, then clone `svgviewer` in the same directory.
-The commands below use the URLs planned for the public GitHub repositories.
 
 ```sh
 git clone https://github.com/execunix/extk.git
 git clone https://github.com/execunix/svgviewer.git
 ```
 
-In the layout below, `gtk/` is the SDK directory for Visual Studio builds.
+Keep both repositories in the same parent directory. The build uses the EXTK sources and fonts in `extk-1.2/`.
 
 ```text
 work/
 ├── extk/
 │   └── extk-1.2/
-│       ├── appcommon/
 │       ├── appdemo/
 │       ├── build-vs2022/
 │       ├── build-vs2026/
+│       ├── freetype-2.10.1/
+│       ├── jpeg-7/
 │       ├── libex2/
-│       └── mkcore/
-├── gtk/
-│   ├── bin/
-│   ├── include/
-│   └── lib/
+│       ├── libpng-1.6.37/
+│       ├── mkcore/
+│       └── zlib-1.3.1/
 └── svgviewer/
     ├── .vscode/
     ├── Makefile
@@ -48,7 +47,9 @@ work/
         ├── Makefile
         ├── win32.mk
         ├── viewer.mk
+        ├── support.mk
         ├── resources.mk
+        ├── libexux.props
         ├── visual-studio.props
         ├── res/
         ├── src/
@@ -62,16 +63,35 @@ git -C extk pull --ff-only
 git -C svgviewer pull --ff-only
 ```
 
+### EXTK and build dependencies
+
+The viewer parses XML and SVG internally and uses EXTK's EXGL to draw the document and the UI.
+No separate SVG rendering SDK is required.
+See [SVG support and limitations](docs/README.en.md#svg-support-and-limitations).
+
+| Build | System libraries | Libraries built from the EXTK checkout |
+| --- | --- | --- |
+| Linux | ICU, X11 and XCB for X11 builds | libex2, libextk, FreeType, libpng, zlib |
+| Visual Studio x64 | Windows APIs and `icu.lib` from the Windows SDK | libex2, libexux, FreeType, libpng, libjpeg, zlib |
+| MSYS2 UCRT64 | Windows APIs and ICU from UCRT64 | libex2, libexux, FreeType, libpng, zlib |
+
+The [shared GNU Make rules](appsvgviewer/support.mk) build FreeType, libpng, and zlib
+from the EXTK checkout and link them statically. EXTK uses ICU for Unicode text processing.
+
+All builds copy the sample `Alpine.svg` and the fonts `font/NanumGothic.ttf` and
+`font/NanumGothicBold.ttf` into `res/` next to the executable.
+When moving the executable, take the entire `res/` directory with it.
+
 ## Build and run on Linux
 
-Install the build tools and development packages in a terminal on Ubuntu 24.04.
-Rendering SVG files requires librsvg 2.52 or later.
+On Ubuntu 24.04, install the tools and development packages for the default X11 build.
 
 ```sh
-sudo apt install build-essential pkg-config gdb libx11-dev libxcb1-dev librsvg2-dev libpango1.0-dev \
-    libcairo2-dev libpixman-1-dev libfreetype-dev libfontconfig1-dev libpng-dev \
-    libjpeg-dev zlib1g-dev libharfbuzz-dev libicu-dev
+sudo apt install build-essential libicu-dev libx11-dev libxcb1-dev
 ```
+
+If you need only screenshots and tests, build with `CONF_X11=n`.
+You can omit `libx11-dev` and `libxcb1-dev` for this configuration.
 
 From the parent directory, change to `svgviewer/`, build the X11 app, and run it.
 The [app Makefile](appsvgviewer/Makefile) also builds the EXTK libraries.
@@ -92,24 +112,32 @@ make -j4 release
 ./out/rel/appsvgviewer_x11_x64_a.bin
 ```
 
-By default, the build uses `../extk/extk-1.2/` relative to `svgviewer/`.
+By default, GNU Make uses `../extk/extk-1.2/` relative to `svgviewer/`.
 To use a different EXTK checkout, set `EXTK_DIR` in `local.mk` to the path to `extk-1.2/`.
 Git ignores `local.mk`, `out/`, `pkg/`, and local links.
-When moving the executable, also move the `res/` directory next to it.
 
 ## Build and run on Windows
+
+On Windows, the viewer builds EXTK's `libex2/exux/` sources as `libexux`.
+The Visual Studio `libexux` project and the [MSYS2 build rules](appsvgviewer/win32.mk) use the same sources.
+Linux builds keep EXTK's default library name, `libextk`.
+
+| Windows build | Example x64 Debug static library |
+| --- | --- |
+| Visual Studio 2022 | `build-vs2022/libexux/x64/Debug/libexux.lib` |
+| Visual Studio 2026 | `build-vs2026/libexux/x64/Debug/libexux.lib` |
+| MSYS2 UCRT64 | `out/dbg/appsvgviewer_win32_x64/libexux.a` |
 
 ### Visual Studio 2022 and 2026
 
 Install the **Desktop development with C++** workload and the Windows SDK in Visual Studio.
-Download `GTK3_Gvsbuild_2026.12.0_x64.zip` from
-[Gvsbuild 2026.12.0](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0).
-Extract the archive into `gtk/` next to `svgviewer/`.
-If you use another location, set the `SVGVIEWER_GTK` environment variable to the SDK directory
-containing `bin/`, `include/`, and `lib/` before starting Visual Studio.
+With the two repositories laid out as shown above, you can build and run the app without
+configuring an additional SDK, setting environment variables, or copying third-party DLLs.
+The [shared build settings](appsvgviewer/visual-studio.props) statically link EXTK's
+`libft.lib`, `libpng.lib`, `libjpeg.lib`, and `libz.lib` and use `icu.lib` from the Windows SDK.
 
 Open the solution for your version and select **x64** and either **Debug** or **Release**.
-Press F5 to build EXTK and the app and run it with the DLLs from the SDK's `bin/` directory.
+Press F5 to build EXTK and the app and run it with `appsvgviewer/` as the working directory.
 
 | Version | Solution | Directory for the executable and `res/` |
 | --- | --- | --- |
@@ -117,37 +145,38 @@ Press F5 to build EXTK and the app and run it with the DLLs from the SDK's `bin/
 | Visual Studio 2026 | [svgviewer-vs2026.sln](build-vs2026/svgviewer-vs2026.sln) | `build-vs2026/appsvgviewer/x64/Debug/` or `Release/` |
 
 For a command-line build, open Developer PowerShell for your version of Visual Studio.
-Run the matching command from `svgviewer/`.
+Run the matching command from `svgviewer/`. For a release build, replace `Debug` with `Release`.
 
 ```powershell
 # Visual Studio 2022
 msbuild .\build-vs2022\svgviewer-x64.sln /m /p:Configuration=Debug /p:Platform=x64
 
 # Visual Studio 2026
-msbuild .\build-vs2026\svgviewer-vs2026.sln /m /p:Configuration=Release /p:Platform=x64
+msbuild .\build-vs2026\svgviewer-vs2026.sln /m /p:Configuration=Debug /p:Platform=x64
 ```
 
-To run the app outside Visual Studio, prepend the SDK's `bin/` directory to `PATH`.
-This example runs the 2022 Debug build in the same PowerShell session.
+#### Troubleshoot Visual Studio
 
-```powershell
-if (-not $env:SVGVIEWER_GTK) { $env:SVGVIEWER_GTK = (Resolve-Path ..\gtk).Path }
-$env:Path = "$env:SVGVIEWER_GTK\bin;$env:Path"
-.\build-vs2022\appsvgviewer\x64\Debug\appsvgviewer.exe
-```
+| Symptom | What to check |
+| --- | --- |
+| Missing EXTK project or property sheet | Verify that both repositories share a parent directory. Check for `mkcore/` and the matching `build-vs2022/` or `build-vs2026/` under `../extk/extk-1.2/`. |
+| Missing sample or fonts | Check for `Alpine.svg` and the two NanumGothic files under `font/` in the `res/` directory beside `appsvgviewer.exe`. |
+| The app exits with `0xc0000022` at startup on a Samba share | This means [access denied](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55). Check the running account's read and execute permissions on the shared directory and `appsvgviewer.exe`. |
 
 ### MSYS2 UCRT64
 
 On Windows x64, open an MSYS2 **UCRT64** shell and install these packages.
-If you are cloning the repositories for the first time, install Git before following the setup
-steps above.
+Install Git as well if you still need to clone the repositories.
 
 ```sh
-pacman -S --needed git make mingw-w64-ucrt-x86_64-{gcc,gdb,pkgconf,cairo,freetype,libjpeg-turbo,libpng,harfbuzz,icu,librsvg,pango}
+pacman -S --needed make mingw-w64-ucrt-x86_64-{gcc,pkgconf,icu}
 ```
 
 From `svgviewer/`, build with the [Windows build rules](appsvgviewer/win32.mk).
-The `test` target saves the sample view as a PNG and checks that the file exists.
+The build compiles FreeType, libpng, and zlib from the EXTK checkout into
+`libexgl-support.a` and links them statically.
+`make -j4 win32 test` tests SVG handling and shape conversion, then saves the sample view
+to `out/dbg/appsvgviewer_win32_x64/sample.png`.
 
 ```sh
 make -j4 win32
@@ -168,17 +197,22 @@ refresh the tree, and collapse all folders.
 Selecting an open file switches to its existing tab.
 Each tab remembers its zoom level and position in the document.
 
+At every UI font size, the file tree leaves one pixel above and below each label.
+The toolbar leaves four pixels above and below each button. The buttons, tab bar,
+and status bar also leave four pixels above and below their text and icons.
+
 | Area | Control | Action |
 | --- | --- | --- |
 | Explorer | Wheel, arrow keys, Enter | Scroll vertically, navigate folders, or open the selected item |
 | Explorer | Drag the bottom scrollbar, Shift+wheel | Scroll long file names horizontally |
-| Explorer | F5, Ctrl+B | Refresh the tree or toggle the explorer |
+| Explorer | F5, Ctrl+B | Refresh the tree when it has focus or toggle the explorer |
 | Vertical divider | Drag left or right, double-click | Resize the explorer or restore its default width |
 | Tab bar | Wheel up or down, left and right buttons | Scroll left or right |
 | Tab bar | Ctrl+Tab, Ctrl+Shift+Tab | Select the next or previous tab |
 | Tab bar | ×, Ctrl+W | Close a specific tab or the active tab |
 | Toolbar | A−, current size, A+ | Choose a UI font size of 9, 11, 13, 15, or 17 pixels or reset it to the default of 13 pixels |
-| Document | Copy or Ctrl+C | Copy the entire SVG in the active tab to the clipboard |
+| Document | Copy or Ctrl+C | Copy the SVG and, when supported, editable shapes |
+| Document | Ctrl+Shift+C | Copy editable shapes only |
 | Document | Wheel, +, - | Zoom around the pointer or the center of the view |
 | Document | Drag, arrow keys | Pan the document |
 | Document | F or 0, 1 | Fit the document to the view or show it at actual size |
@@ -186,19 +220,24 @@ Each tab remembers its zoom level and position in the document.
 | File picker | Ctrl+O, Ctrl+L, Enter | Open the picker, enter a path, or open the file |
 | Main window | Q, Esc | Quit. Esc dismisses an open dialog or error first. |
 
+**Copied shapes** means the clipboard contains editable objects.
+**Copied SVG only** means the clipboard contains just the original SVG.
+See the [slide example and supported elements](docs/README.en.md#copy-an-svg-to-another-app).
+
 ## VS Code
 
 On Linux x86-64 or Windows x64, install the C/C++ extension and open `svgviewer/`.
 On Windows, launch VS Code with `code .` in the UCRT64 shell to inherit the tool and DLL paths.
 For IntelliSense, select **Linux X11** on Linux or **Win32** on Windows in the C/C++ extension.
 Press Ctrl+Shift+B to build the debug version.
-Press F5 to run the app under GDB with the sample SVG or the SVG you are editing.
+To debug the sample SVG or the SVG you are editing with F5, install GDB.
+Run `sudo apt install gdb` on Ubuntu or `pacman -S --needed mingw-w64-ucrt-x86_64-gdb` in UCRT64.
 The [debug configuration](.vscode/launch.json) uses `appsvgviewer/` as the working directory.
 
 ## Tests and screenshots
 
 Run these commands from `svgviewer/` on Linux.
-The tests check the file tree, SVG handling, tabs, and user input.
+The tests check the file tree, SVG handling, shape conversion, tabs, and user input.
 `--snapshot` saves the screen, including the explorer and tabs, as a PNG without an X server.
 With `CONF_X11=n`, tests and screenshots use an in-memory canvas.
 
