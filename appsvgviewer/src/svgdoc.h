@@ -16,6 +16,8 @@ class SvgDoc {
 public:
     // A failed open or reload leaves the previous document intact.
     bool load(const std::string& path, std::string& error);
+    // Return the source of the open page even after the file changes on disk.
+    bool svgData(std::string& data, std::string& error) const;
     bool valid() const noexcept { return handle != nullptr; }
     const std::string& path() const noexcept { return filename; }
     double width() const noexcept { return pageWidth; }
@@ -30,6 +32,7 @@ private:
     };
     std::unique_ptr<_RsvgHandle, Unref> handle;
     std::string filename;
+    std::string source;
     double pageWidth = 0;
     double pageHeight = 0;
 };

@@ -6,24 +6,13 @@
 #############################################################################
 # Tool Chain
 CONF_X11 ?= y
--include ../local.mk
-
-# Paths supplied by the caller are relative to the viewer repository.
-EXTK_DIR ?= ../extk/extk-1.2
-TOPDIR := $(if $(filter /%,$(EXTK_DIR)),$(EXTK_DIR),../$(EXTK_DIR))
-ifeq ($(wildcard $(TOPDIR)/mkcore/config.mk),)
-$(error EXTK not found. Set EXTK_DIR to the extk-1.2 directory or see README.md)
-endif
-OUTDIR ?= ../out/$(if $(filter y,$(RELEASE_BUILD)),rel,dbg)
-PKG_CONFIG ?= pkg-config
+include viewer.mk
 include $(TOPDIR)/mkcore/config.mk
 include $(TOPDIR)/libex2/exgl.mk
 
 #############################################################################
 # Make options
 OBJDIR := $(OUTDIR)/appsvgviewer$(CONF)$(MACH)
-PKGDIR := ../pkg/bin$(CONF)$(MACH)
-FONT := $(TOPDIR)/appdemo/res/font/NanumGothic.ttf
 TARGET := $(OBJDIR)_a.bin
 TOOLKIT := $(OUTDIR)/libextk$(CONF)$(MACH).a
 CORE := $(OUTDIR)/libex2$(CONF)$(MACH).a
@@ -32,15 +21,12 @@ DFLAG += -Wall $(if $(filter y,$(RELEASE_BUILD)),-O2 -D_FORTIFY_SOURCE=2,-O0 -g 
 DFLAG += $(if $(filter _a64 _arm,$(MACH)),-DSTDCPP_EABI)
 ifeq ($(CONF_X11),y)
 DFLAG += -DCONF_X11
-LIBS += -lX11
+LIBS += -lX11 -lxcb
 endif
 
 include $(TOPDIR)/mkcore/cairo.mk
+include resources.mk
 ifneq ($(MAKECMDGOALS),clean)
-SVG_PKGS := 'librsvg-2.0 >= 2.52' pangocairo
-ifneq ($(shell $(PKG_CONFIG) --exists $(SVG_PKGS) && echo y),y)
-$(error Install librsvg-2.0 >= 2.52 and pangocairo development files for the target)
-endif
 SVG_INCS := $(shell $(PKG_CONFIG) --cflags $(SVG_PKGS))
 SVG_LIBS := $(shell $(PKG_CONFIG) --libs $(SVG_PKGS))
 endif
@@ -56,17 +42,10 @@ STRIP ?= $(CCPREFIX)strip
 
 #############################################################################
 # Targets start here
-.PHONY: all clean strip release install test force-libextk
-RES := $(OUTDIR)/res/Alpine.svg $(OUTDIR)/res/font/NanumGothic.ttf
+.PHONY: all clean release test force-libextk
 all: $(TARGET)
 
-$(OUTDIR)/res/Alpine.svg: res/Alpine.svg
-$(OUTDIR)/res/font/NanumGothic.ttf: $(FONT)
-$(RES):
-	@mkdir -p $(dir $@)
-	install -m 0644 $< $@
-
-$(OBJDIR)/%.o: %.cpp $(OBJDIR)/%.d Makefile
+$(OBJDIR)/%.o: %.cpp $(OBJDIR)/%.d Makefile viewer.mk
 	@mkdir -p $(dir $@)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c $< -o $@
 
@@ -98,18 +77,7 @@ test: all $(DOC_TEST) $(VIEW_TEST) $(FILE_TEST)
 	DISPLAY= $(TARGET) --snapshot "$(OBJDIR)/sample.png" res/Alpine.svg
 	test -s "$(OBJDIR)/sample.png"
 
-strip: all
-	$(STRIP) -d $(TARGET)
-
 release: strip
-
-install: strip
-	install -d "$(PKGDIR)/res/font"
-	install -m 0755 "$(TARGET)" "$(PKGDIR)/"
-	install -m 0644 res/Alpine.svg "$(PKGDIR)/res/"
-	install -m 0644 $(FONT) "$(PKGDIR)/res/font/"
-	install -m 0644 ../LICENSE ../NOTICE "$(PKGDIR)/"
-	install -m 0644 $(TOPDIR)/../LICENSE "$(PKGDIR)/LICENSE-EXTK"
 
 clean:
 	$(RM) -r $(OBJDIR) $(TARGET)

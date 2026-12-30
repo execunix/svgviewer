@@ -4,7 +4,9 @@
  */
 
 #include "wgtopen.h"
+#include "res.h"
 #include "files.h"
+#include "input.h"
 #include <exiconv.h>
 #include <explat.h>
 
@@ -27,8 +29,8 @@ T* control(ExPanel* parent, const char* id, uint32 bg = 0U) {
     widget->setId(id);
     widget->setBg(bg);
     widget->setFg(Ink);
-    widget->setFontSize(14);
-    widget->setRadius(6);
+    widget->setFontSize(Ui::font());
+    widget->setRadius(Ui::px(6));
     return widget;
 }
 
@@ -63,19 +65,19 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     if (!layer) return false;
     panel = ExPanel::create(layer);
     panel->setBg(Surface);
-    panel->setRadius(12);
+    panel->setRadius(Ui::px(12));
     panel->setBorderWidth(1);
     panel->setBorderColor(0xFF424B57U);
     title = control<ExLabel>(panel, "openTitle");
     title->setText("Open SVG");
-    title->setFontSize(18);
+    title->setFontSize(Ui::font());
     up = control<ExXmlButton>(panel, "up", Button);
     up->setText("Up");
     up->on(ExEvent::Click, [this](ExBasic&, int32) { browse(exDirName(directory)); });
     path = control<ExTextField>(panel, "path", Inset);
     path->setPlaceholder("File or folder path");
     files = control<FileList>(panel, "files", Inset);
-    files->setItemHeight(32);
+    files->setItemHeight(Ui::px(32));
     files->on(ExEvent::Change, [this](ExBasic&, int32 index) {
         lastClick = {};
         path->setValue(exJoinPath(directory, files->getItem(index)));
@@ -89,7 +91,7 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
         if (twice) submit();
     });
     message = control<ExLabel>(panel, "openMessage");
-    message->setFontSize(13);
+    message->setFontSize(Ui::font());
     cancel = control<ExXmlButton>(panel, "cancel", Button);
     cancel->setText("Cancel");
     cancel->on(ExEvent::Click, [this](ExBasic&, int32) { layer->reject(); });
@@ -102,7 +104,7 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     std::error_code ec;
     directory = exCurrentDir();
     const auto initial = exJoinPath(directory, currentPath);
-    if (currentPath.empty() || fs::is_directory(initial, ec)) {
+    if (currentPath.empty() || fs::is_directory(fs::u8path(initial), ec)) {
         browse(currentPath.empty() ? directory : initial);
     } else {
         browse(exDirName(initial), exBaseName(initial));
@@ -121,17 +123,18 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
 void WgtOpen::layout(int width, int height) {
     if (!layer) return;
     layer->setArea(ExRect(0, 0, width, height));
-    const int w = std::clamp(width - 32, 242, 660);
-    const int h = std::clamp(height - 32, 222, 510);
+    using Ui::px;
+    const int w = std::min(width - px(32), px(660));
+    const int h = std::min(height - px(32), px(510));
     panel->setGeometry((width - w) / 2, (height - h) / 2, w, h);
-    title->setGeometry(18, 12, w - 36, 28);
-    up->setGeometry(18, 50, 60, 34);
-    path->setGeometry(86, 50, w - 104, 34);
-    files->setGeometry(18, 96, w - 36, h - 182);
+    title->setGeometry(px(18), px(12), w - px(36), px(28));
+    up->setGeometry(px(18), px(50), px(60), px(34));
+    path->setGeometry(px(86), px(50), w - px(104), px(34));
+    files->setGeometry(px(18), px(96), w - px(36), std::max(px(32), h - px(182)));
     files->ensureVisible(files->getSelected());
-    message->setGeometry(18, h - 82, w - 36, 24);
-    cancel->setGeometry(w - 216, h - 50, 94, 34);
-    open->setGeometry(w - 112, h - 50, 94, 34);
+    message->setGeometry(px(18), h - px(82), w - px(36), px(24));
+    cancel->setGeometry(w - px(216), h - px(50), px(94), px(34));
+    open->setGeometry(w - px(112), h - px(50), px(94), px(34));
 }
 
 void WgtOpen::notify(const char* text, bool error) {
@@ -168,10 +171,11 @@ void WgtOpen::submit() {
     }
     const auto target = exJoinPath(directory, path->getText());
     std::error_code ec;
-    if (fs::is_directory(target, ec)) {
+    const auto file = fs::u8path(target);
+    if (fs::is_directory(file, ec)) {
         browse(target);
         layer->getWindow()->giveFocus(files);
-    } else if (fs::is_regular_file(target, ec) && svgName(target)) {
+    } else if (fs::is_regular_file(file, ec) && svgName(target)) {
         path->setValue(target);
         layer->accept();
     } else {

@@ -5,7 +5,7 @@
 ## First launch
 
 The file tree appears on the left, with the document tabs and SVG on the right.
-The explorer starts at the file system root `/`.
+The explorer starts at the file system root `/` on Linux and **This PC** on Windows.
 It automatically expands the tree to the working directory where you launched the app and selects
 that folder.
 
@@ -38,6 +38,14 @@ If a file with the same path is already open, the app switches to its tab.
 | →, ← | Expand or collapse a folder, move to a child item, or move to the parent folder. |
 | Enter or Space | Expand or collapse the selected folder or open the selected file. |
 
+When indentation and file names exceed the explorer width, a horizontal scrollbar appears at
+the bottom.
+Drag the thumb left or right, or click the track on either side to move one page at a time.
+In the explorer, hold Shift and scroll up to move left or down to move right.
+You can also use a horizontal wheel.
+
+![Explorer scrolled right to show the ends of file names in nested folders](img/horizontal-scroll.png)
+
 If you know the path, click **Open** at the top or press Ctrl+O to open the file picker.
 Press Ctrl+L, enter a folder path, and press Enter to see the contents of that folder.
 The screenshot below shows the result of entering the relative path `res` from `appsvgviewer/`.
@@ -46,6 +54,32 @@ The screenshot below shows the result of entering the relative path `res` from `
 
 Select a file and press Enter or double-click the file to open it.
 Press Alt+↑ to go to the parent folder or Esc to close the picker.
+
+## Copy an SVG to another app
+
+Click **Copy** next to **Open** or press Ctrl+C to copy the entire SVG in the active tab.
+A check mark appears on the button when the copy succeeds.
+The viewer decompresses SVGZ files and copies them as SVG.
+Zoom and pan have no effect on the copy.
+The copy excludes the explorer and the viewer background.
+
+![Check mark on the Copy button after copying an SVG](img/copy.png)
+
+On Linux with X11, the viewer offers both SVG and a file URI on the clipboard.
+Keep the viewer open until you press Ctrl+V in the other app.
+Apache OpenOffice Draw 4.1.17 and LibreOffice Draw 24.2 paste the SVG as one graphic object.
+We verified that both apps embed the original SVG when saving the document as ODG.
+
+On Windows, the viewer offers both SVG and Enhanced Metafile (EMF) on the clipboard.
+If the other app does not support pasting SVG, choose EMF in **Paste Special**.
+Some effects may appear as bitmaps in EMF.
+
+PowerPoint inserts an SVG as a single graphic.
+If your version supports **Convert to Shape**, select the graphic and use that command to edit
+individual elements.
+See [Microsoft’s guide to editing SVG images][ms] for details.
+
+[ms]: https://support.microsoft.com/en-gb/office/graphics-visuals/edit-svg-images-in-microsoft-365
 
 ## Work with multiple tabs
 
@@ -90,6 +124,26 @@ Double-click the divider to restore the default width.
 The explorer keeps the width you set when you hide it and show it again with Ctrl+B.
 When you shrink the window, the app limits the explorer width to leave room for the document.
 When you enlarge the window again, the app restores your chosen width.
+
+## Adjust the UI font size
+
+Use **A−** and **A+** on the toolbar to choose a font size of 8, 9, 10, 11, or 12 pixels.
+The number between the two buttons shows the current size.
+Click it to restore the default size of 10 pixels.
+
+| Toolbar | Shortcut | Action |
+| --- | --- | --- |
+| A− | `Ctrl+-` | Decrease the font size by one step. |
+| Current size | `Ctrl+0` | Restore the default size. |
+| A+ | `Ctrl++` | Increase the font size by one step. |
+
+The shortcuts also work with the `-`, `0`, and `+` keys on the numeric keypad.
+Press `+` or `-` without Ctrl to zoom the SVG document.
+
+The font size sets the explorer row height, tab and toolbar button sizes, and file picker layout.
+In a narrow window, the **Open**, **Copy**, and **Fit** buttons show only their icons.
+
+![UI font size set to 12 pixels](img/font-size.png)
 
 ## Zoom and pan
 

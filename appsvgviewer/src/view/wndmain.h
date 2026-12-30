@@ -28,7 +28,10 @@ public:
     const WgtSvg& view() const noexcept { return svg; }
 
 private:
-    enum Action { OpenFile, Reload, Smaller, Larger, Original, Fit, Background, Sidebar, Count };
+    enum Action {
+        OpenFile, Copy, Reload, Smaller, Larger, Original, Fit, Background, Sidebar,
+        FontSmaller, FontReset, FontLarger, Count
+    };
     ExButton buttons[Count];
     ExWidget status;
     std::vector<std::unique_ptr<WgtSvg::Page>> pages;
@@ -44,6 +47,7 @@ private:
     std::string error;
     std::string filename;
     std::string dimensions;
+    bool copied = false;
     bool fatal = false;
 
     void selectTab(int index, bool reveal);

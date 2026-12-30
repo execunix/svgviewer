@@ -9,6 +9,7 @@
             "type": "process",
             "command": "make",
             "args": ["-j4", "CONF_X11=y", "RELEASE_BUILD=n", "all"],
+            "windows": { "args": ["-j4", "win32", "RELEASE_BUILD=n", "all"] },
             "group": { "kind": "build", "isDefault": true },
             "problemMatcher": {
                 "base": "$gcc",
@@ -20,6 +21,7 @@
             "type": "process",
             "command": "make",
             "args": ["-j4", "CONF_X11=y", "release"],
+            "windows": { "args": ["-j4", "win32", "release"] },
             "group": "build",
             "problemMatcher": {
                 "base": "$gcc",
@@ -31,6 +33,7 @@
             "type": "process",
             "command": "make",
             "args": ["-j4", "CONF_X11=y", "RELEASE_BUILD=n", "test"],
+            "windows": { "args": ["-j4", "win32", "RELEASE_BUILD=n", "test"] },
             "group": { "kind": "test", "isDefault": true },
             "problemMatcher": {
                 "base": "$gcc",

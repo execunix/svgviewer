@@ -18,11 +18,18 @@ constexpr unsigned Panel = 0x24282f, Workspace = 0x191c21;
 constexpr unsigned Ink = 0xf1f4f8, Muted = 0xa7b2c2, Accent = 0x74e4c1;
 constexpr unsigned Edge = 0x383e47;
 constexpr int Header = 60, Footer = 36;
+constexpr int DefaultLevel = 2, LastLevel = 4;
+int level() noexcept;
+bool setLevel(int level);
+int px(int base) noexcept;
+int font() noexcept;
+double scale() noexcept;
+int textWidth(const std::string& text, bool bold = false);
 
 void color(cairo_t* cr, unsigned rgb, double alpha = 1);
 void box(cairo_t* cr, double x, double y, double w, double h, double radius, unsigned rgb);
 void label(cairo_t* cr, const std::string& text, int x, int centerY, int width,
-           int size, unsigned rgb, bool bold = false, bool center = false);
+           unsigned rgb, bool bold = false, bool center = false);
 } // namespace Ui
 
 #endif//__res_h__

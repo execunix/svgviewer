@@ -12,16 +12,27 @@
 
 namespace {
 
-constexpr int GoHome = -2, Refresh = -3, Collapse = -4, Scrollbar = -5;
+constexpr int GoHome = -2, Refresh = -3, Collapse = -4, Vertical = -5, Horizontal = -6;
 constexpr unsigned Sidebar = 0x20242b;
+using Ui::px;
+
+int header() noexcept { return px(42); }
+int rowHeight() noexcept { return px(29); }
+int gutter() noexcept { return px(12); }
+int actionsLeft(int w) noexcept { return w - px(8) - 3 * px(28); }
+int indent(int depth) noexcept { return px(17) + depth * px(13); }
 
 void drawActions(cairo_t* cr, int w, int hover) {
-    Ui::label(cr, "EXPLORER", 16, 21, w - 111, 12, Ui::Muted, true);
-    for (int i = 0; i < 3; ++i) {
-        if (hover == GoHome - i) Ui::box(cr, w - 90 + i * 28, 9, 24, 24, 4, 0x393f49);
-    }
+    const int left = actionsLeft(w);
+    Ui::label(cr, "EXPLORER", px(16), header() / 2, left - px(19), Ui::Muted, true);
     cairo_save(cr);
-    cairo_translate(cr, w - 78, 21);
+    cairo_translate(cr, left, header() / 2);
+    const double scale = px(28) / 28.;
+    cairo_scale(cr, scale, scale);
+    for (int i = 0; i < 3; ++i) {
+        if (hover == GoHome - i) Ui::box(cr, 2 + i * 28, -12, 24, 24, 4, 0x393f49);
+    }
+    cairo_translate(cr, 14, 0);
     cairo_set_line_width(cr, 1.55);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
@@ -55,6 +66,8 @@ void drawActions(cairo_t* cr, int w, int hover) {
 void drawIcon(cairo_t* cr, const FileRow& row, int x, int y) {
     cairo_save(cr);
     cairo_translate(cr, x, y);
+    const double scale = px(28) / 28.;
+    cairo_scale(cr, scale, scale);
     cairo_set_line_width(cr, 1.5);
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
@@ -100,8 +113,32 @@ int WgtTree::count() const noexcept {
     return static_cast<int>(tree.rows().size());
 }
 
+int WgtTree::viewWidth() const noexcept {
+    return std::max(0, area.w - gutter());
+}
+
+int WgtTree::horizontalLimit() const noexcept {
+    return std::max(0, contentWidth - viewWidth());
+}
+
+int WgtTree::viewHeight() const noexcept {
+    const int reserved = (horizontalLimit() ? gutter() : 0) + (error.empty() ? 0 : px(30));
+    return std::max(0, area.h - header() - reserved);
+}
+
 int WgtTree::page() const noexcept {
-    return std::max(1, (area.h - Header) / Row);
+    return std::max(1, viewHeight() / rowHeight());
+}
+
+void WgtTree::measure() {
+    // Size for the bold selection as well. Scrolling and splitter drags reuse this extent.
+    measuredFont = Ui::font();
+    contentWidth = 0;
+    for (const auto& row : tree.rows()) {
+        const int width = Ui::textWidth(row.name, true);
+        contentWidth = std::max(contentWidth, indent(row.depth) + px(35) + width + px(6));
+    }
+    left = std::min(left, horizontalLimit());
 }
 
 const std::string& WgtTree::selection() const noexcept {
@@ -111,13 +148,26 @@ const std::string& WgtTree::selection() const noexcept {
 void WgtTree::arrange(const ExRect& rect) {
     const bool initial = area.h == 0;
     const bool heightChanged = area.h != rect.h;
+    const bool fontChanged = measuredFont != Ui::font();
     setArea(rect);
+    if (fontChanged) measure();
+    left = std::min(left, horizontalLimit());
     if (initial) first = current - page() / 3;
-    if (heightChanged) select(current);
+    if (heightChanged || fontChanged) select(current);
+    else first = std::min(first, std::max(0, count() - page()));
 }
 
 void WgtTree::scroll(int rows) {
-    first = std::clamp(first + rows, 0, std::max(0, count() - page()));
+    scrollTo(Vertical, first + rows);
+}
+
+void WgtTree::scrollHorizontal(int direction) {
+    scrollTo(Horizontal, left + direction * px(48));
+}
+
+void WgtTree::scrollTo(int axis, int position) {
+    if (axis == Horizontal) left = std::clamp(position, 0, horizontalLimit());
+    else first = std::clamp(position, 0, std::max(0, count() - page()));
     hover = -1;
     damage();
 }
@@ -125,17 +175,27 @@ void WgtTree::scroll(int rows) {
 void WgtTree::select(int index) {
     current = std::clamp(index, 0, std::max(0, count() - 1));
     first = std::clamp(first, current - page() + 1, current);
+    if (viewWidth() && count()) {
+        // Keep the disclosure arrow and the start of a deeply nested name in view.
+        const int x = indent(tree.rows()[current].depth) - px(17);
+        const int margin = std::min(viewWidth(), px(113));
+        left = std::clamp(left, x + margin - viewWidth(), x);
+        left = std::clamp(left, 0, horizontalLimit());
+    }
     scroll(0);
 }
 
 void WgtTree::goToWorkingDirectory() {
     const int index = tree.reveal(workingDirectory, error);
+    measure();
     first = index - page() / 3;
     select(index);
 }
 
 void WgtTree::reveal(const std::string& file) {
+    const int previous = count();
     const int index = tree.reveal(file, error);
+    if (count() != previous) measure();
     if (index >= 0) select(index);
     else select(current);
 }
@@ -143,6 +203,7 @@ void WgtTree::reveal(const std::string& file) {
 void WgtTree::refresh() {
     const auto selected = selection();
     if (tree.refresh(error)) {
+        measure();
         const auto& rows = tree.rows();
         const auto it = std::find_if(rows.begin(), rows.end(), [&](const auto& r) { return r.path == selected; });
         if (it != rows.end()) current = static_cast<int>(it - rows.begin());
@@ -158,13 +219,16 @@ void WgtTree::activate(int index) {
         goToWorkingDirectory();
     } else if (index == Collapse) {
         tree.collapse();
+        measure();
+        left = 0;
         select(0);
     } else if (index >= 0 && index < count()) {
-        select(index);
         if (tree.rows()[index].folder) {
             tree.toggle(index, error);
-            scroll(0);
+            measure();
+            select(index);
         } else {
+            select(index);
             const auto file = selection();
             open(file);
         }
@@ -205,24 +269,32 @@ bool WgtTree::key(const ExMsg& msg) {
     return true;
 }
 
-ExRect WgtTree::thumb() const noexcept {
-    const int track = area.h - Header;
-    if (track < 24 || count() <= page()) return ExRect(0);
-    const int h = std::max(24, track * page() / count());
-    const int y = Header + static_cast<int>(double(first) * (track - h) / (count() - page()));
-    return ExRect(area.w - 9, y, 6, h);
+ExRect WgtTree::thumb(int axis) const noexcept {
+    const bool horizontal = axis == Horizontal;
+    const int track = horizontal ? viewWidth() : viewHeight();
+    const int visible = horizontal ? viewWidth() : page();
+    const int total = horizontal ? contentWidth : count();
+    if (track <= px(24) || total <= visible) return ExRect(0);
+    const int length = std::max(px(24), static_cast<int>(double(track) * visible / total));
+    const int position = horizontal ? left : first;
+    const int start = static_cast<int>(std::round(double(position) * (track - length) / (total - visible)));
+    const int thickness = px(6);
+    const int inset = (gutter() - thickness) / 2;
+    if (horizontal) return ExRect(start, area.h - gutter() + inset, length, thickness);
+    return ExRect(viewWidth() + inset, header() + start, thickness, length);
 }
 
 int WgtTree::hit(const ExPoint& point) const noexcept {
     if (!area.contain(point)) return -1;
     const int x = point.x - area.x, y = point.y - area.y;
-    if (y < Header) {
-        const int n = (x - area.w + 92);
-        return n >= 0 && n < 84 ? GoHome - n / 28 : -1;
+    if (y < header()) {
+        const int offset = x - actionsLeft(area.w);
+        return offset >= 0 && offset < 3 * px(28) ? GoHome - offset / px(28) : -1;
     }
-    if (!error.empty() && y >= area.h - 30) return -1;
-    if (x >= area.w - 12 && thumb().h) return Scrollbar;
-    const int index = first + (y - Header) / Row;
+    if (horizontalLimit() && y >= area.h - gutter()) return x < viewWidth() ? Horizontal : -1;
+    if (y >= header() + viewHeight()) return -1;
+    if (x >= viewWidth() && thumb(Vertical).h) return Vertical;
+    const int index = first + (y - header()) / rowHeight();
     return index < count() ? index : -1;
 }
 
@@ -230,29 +302,44 @@ uint32 WgtTree::onInput(ExWidget*, ExCbInfo* info) {
     if (!info->exmsg) return Ex_Continue;
     const auto point = info->exmsg->pt;
     const int index = hit(point);
+    const int x = point.x - area.x, y = point.y - area.y;
     if (info->type == Ex_CbButPress) {
         getWindow()->giveFocus(this);
+        dragOffset = -1;
         pressed = index;
-        if (index == Scrollbar) {
-            const auto bar = thumb();
-            const int y = point.y - area.y;
-            if (y < bar.y || y >= bar.bottom()) scroll(y < bar.y ? -page() : page());
-            else {
-                dragOffset = y - bar.y;
+        if (index == Horizontal || index == Vertical) {
+            const auto bar = thumb(index);
+            const bool horizontal = index == Horizontal;
+            const int delta = horizontal ? x - bar.x : y - bar.y;
+            if (delta < 0 || delta >= (horizontal ? bar.w : bar.h)) {
+                const int step = delta < 0 ? -1 : 1;
+                if (horizontal) scrollTo(Horizontal, left + step * viewWidth());
+                else scroll(step * page());
+            } else {
+                dragOffset = delta;
                 getWindow()->setCapture(this);
+                damage();
             }
         }
     } else if (info->type == Ex_CbButRelease) {
-        if (dragOffset >= 0) getWindow()->setCapture(nullptr);
-        dragOffset = -1;
+        if (dragOffset >= 0) {
+            getWindow()->setCapture(nullptr);
+            hover = index;
+            dragOffset = -1;
+            damage();
+        }
     } else if (info->type == Ex_CbActivate) {
-        if (index == pressed && index != Scrollbar) activate(index);
+        if (index == pressed && index != Horizontal && index != Vertical) activate(index);
         pressed = -1;
-    } else if (info->type == Ex_CbPtrMove && dragOffset >= 0) {
-        const int travel = area.h - Header - thumb().h;
+    } else if (info->type == Ex_CbPtrMove && dragOffset >= 0 && getWindow()->getCapture() == this) {
+        const bool horizontal = pressed == Horizontal;
+        const auto bar = thumb(pressed);
+        const int travel = horizontal ? viewWidth() - bar.w : viewHeight() - bar.h;
         if (travel > 0) {
-            const double ratio = std::clamp(double(point.y - area.y - Header - dragOffset) / travel, 0., 1.);
-            scroll(static_cast<int>(std::round(ratio * (count() - page()))) - first);
+            const int pos = (horizontal ? x : y - header()) - dragOffset;
+            const double ratio = std::clamp(double(pos) / travel, 0., 1.);
+            const int limit = horizontal ? horizontalLimit() : count() - page();
+            scrollTo(pressed, static_cast<int>(std::round(ratio * limit)));
         }
     } else if (info->type == Ex_CbPtrMove || info->type == Ex_CbPtrLeave) {
         const int target = info->type == Ex_CbPtrLeave ? -1 : index;
@@ -270,28 +357,41 @@ void WgtTree::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* d
     cairo_translate(gl, r.x, r.y);
     Ui::box(gl, 0, 0, r.w, r.h, 0, Sidebar);
     drawActions(gl, r.w, hover);
+
+    // Clip rows as a single viewport. The header, selection and scrollbars stay fixed.
+    cairo_save(gl);
+    cairo_rectangle(gl, 0, header(), viewWidth(), viewHeight());
+    cairo_clip(gl);
+    const int height = rowHeight();
     for (int i = first; i < count() && i <= first + page(); ++i) {
         const auto& row = tree.rows()[i];
-        const int top = Header + (i - first) * Row;
-        const int middle = top + Row / 2;
+        const int top = header() + (i - first) * height;
+        const int middle = top + height / 2;
         const bool selected = i == current;
         if (selected || i == hover) {
-            Ui::box(gl, 0, top, r.w - 1, Row, 0, selected ? 0x28423f : 0x2d333c);
-            if (selected) Ui::box(gl, 0, top, 3, Row, 0, Ui::Accent);
+            Ui::box(gl, 0, top, viewWidth(), height, 0, selected ? 0x28423f : 0x2d333c);
+            if (selected) Ui::box(gl, 0, top, px(3), height, 0, Ui::Accent);
         }
-        // Always leave space for a filename, even in deeply nested folders.
-        const int x = std::min(17 + 13 * row.depth, r.w - 126);
-        for (int guide = 17; guide < x; guide += 13) {
-            Ui::box(gl, guide, top, 1, Row, 0, 0x373d46);
+        const int x = indent(row.depth) - left;
+        for (int guide = indent(0) - left; guide < x && guide < viewWidth(); guide += px(13)) {
+            if (guide >= 0) Ui::box(gl, guide, top, 1, height, 0, 0x373d46);
         }
         drawIcon(gl, row, x, middle);
-        Ui::label(gl, row.name, x + 35, middle, r.w - x - 49, 14,
+        const int label = x + px(35);
+        Ui::label(gl, row.name, label, middle, contentWidth - left - label,
                   selected ? Ui::Accent : Ui::Ink, selected);
     }
-    const auto bar = thumb();
-    if (bar.h) Ui::box(gl, bar.x, bar.y, bar.w, bar.h, 3, hover == Scrollbar ? Ui::Muted : 0x535d69);
+    cairo_restore(gl);
+
     if (!error.empty()) {
-        Ui::box(gl, 0, r.h - 30, r.w - 1, 30, 0, Sidebar);
-        Ui::label(gl, error, 12, r.h - 15, r.w - 24, 13, 0xffaaa2);
+        Ui::label(gl, error, px(12), header() + viewHeight() + px(15), r.w - px(24), 0xffaaa2);
+    }
+    if (horizontalLimit()) Ui::box(gl, 0, r.h - gutter(), r.w, gutter(), 0, Ui::Workspace);
+    for (const int axis : {Vertical, Horizontal}) {
+        const auto bar = thumb(axis);
+        if (!bar.w) continue;
+        const bool dragging = dragOffset >= 0 && pressed == axis && getWindow()->getCapture() == this;
+        const unsigned color = dragging ? Ui::Accent : hover == axis ? Ui::Muted : 0x535d69;
+        Ui::box(gl, bar.x, bar.y, bar.w, bar.h, px(3), color);
     }
 }

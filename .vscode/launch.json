@@ -6,6 +6,9 @@
             "type": "cppdbg",
             "request": "launch",
             "program": "${workspaceFolder}/out/dbg/appsvgviewer_x11_x64_a.bin",
+            "windows": {
+                "program": "${workspaceFolder}/out/dbg/appsvgviewer_win32_x64_a.exe"
+            },
             "args": [],
             "cwd": "${workspaceFolder}/appsvgviewer",
             "preLaunchTask": "build debug",
@@ -19,6 +22,9 @@
             "type": "cppdbg",
             "request": "launch",
             "program": "${workspaceFolder}/out/dbg/appsvgviewer_x11_x64_a.bin",
+            "windows": {
+                "program": "${workspaceFolder}/out/dbg/appsvgviewer_win32_x64_a.exe"
+            },
             "args": ["--", "${file}"],
             "cwd": "${workspaceFolder}/appsvgviewer",
             "preLaunchTask": "build debug",

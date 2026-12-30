@@ -158,9 +158,9 @@ bool WgtSvg::prepare(std::string& error) {
         cairo_scale(cr, page->zoomLevel, page->zoomLevel);
         if (!page->doc.render(cr, error)) return false;
     } else {
-        Ui::label(cr, "Open an SVG", 0, area.h / 2 - 16, area.w, 21, Ui::Ink, true, true);
-        Ui::label(cr, "Select a file in Explorer or press Ctrl+O", 0, area.h / 2 + 14,
-                  area.w, 14, Ui::Muted, false, true);
+        Ui::label(cr, "Open an SVG", 0, area.h / 2 - Ui::px(16), area.w, Ui::Ink, true, true);
+        Ui::label(cr, "Select a file in Explorer or press Ctrl+O", 0, area.h / 2 + Ui::px(14),
+                  area.w, Ui::Muted, false, true);
     }
     if (cairo_status(cr) != CAIRO_STATUS_SUCCESS) {
         error = cairo_status_to_string(cairo_status(cr));

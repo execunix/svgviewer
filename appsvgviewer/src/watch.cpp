@@ -4,6 +4,7 @@
  */
 
 #include "watch.h"
+#include "clipboard.h"
 #include "appsvgviewer.h"
 #include "res.h"
 #include "view/wndmain.h"
@@ -38,6 +39,7 @@ int32 WatchGui::runGui() {
         ~Cleanup() {
             finiRes();
 #ifdef CONF_X11
+            releaseClipboard();
             if (ExApp::x11.display) {
                 (void)gui.ioDel(ConnectionNumber(ExApp::x11.display));
                 (void)ExApp::finiX11(&gui);
@@ -52,7 +54,7 @@ int32 WatchGui::runGui() {
             std::fputs("svgviewer: cannot open X11. Check DISPLAY or use --snapshot.\n", stderr);
             return EXIT_FAILURE;
         }
-#else
+#elif !defined(WIN32)
         std::fputs("svgviewer: use --snapshot or build with CONF_X11=y.\n", stderr);
         return EXIT_FAILURE;
 #endif
@@ -69,7 +71,8 @@ int32 WatchGui::runGui() {
     }
     const auto open = [&](const std::string& path) {
         std::error_code ec;
-        if (!interactive && std::filesystem::equivalent(path, options.snapshot, ec)) {
+        namespace fs = std::filesystem;
+        if (!interactive && fs::equivalent(fs::u8path(path), fs::u8path(options.snapshot), ec)) {
             std::fputs("svgviewer: refusing to overwrite an input SVG.\n", stderr);
             return false;
         }

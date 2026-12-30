@@ -5,6 +5,7 @@
 
 #include "svgdoc.h"
 
+#include <gio/gio.h>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -34,6 +35,31 @@ void checkSize(const std::string& path, const std::string& attributes, double w,
     std::string error;
     check(doc.load(path, error), "opening test SVG");
     check(std::abs(doc.width() - w) < 1e-6 && std::abs(doc.height() - h) < 1e-6, attributes.c_str());
+}
+
+void checkCopy(const std::string& path) {
+    const std::string xml = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='48'/>";
+
+    auto* gzip = g_zlib_compressor_new(G_ZLIB_COMPRESSOR_FORMAT_GZIP, -1);
+    char compressed[512]{};
+    gsize read = 0, bytes = 0;
+    const auto result = g_converter_convert(G_CONVERTER(gzip), xml.data(), xml.size(),
+                                             compressed, sizeof(compressed), G_CONVERTER_INPUT_AT_END,
+                                             &read, &bytes, nullptr);
+    g_object_unref(gzip);
+    check(result == G_CONVERTER_FINISHED && read == xml.size(), "compress clipboard fixture");
+    SvgDoc doc;
+    std::string data, error;
+    check(!doc.svgData(data, error) && !error.empty(), "cannot copy an empty page");
+    writeFile(path, xml);
+    check(doc.load(path, error), "load clipboard fixture");
+    writeFile(path, std::string(compressed, bytes));
+    check(doc.svgData(data, error) && data == xml, "copy the opened source after the file changes");
+    check(doc.load(path, error), "open SVGZ");
+    writeFile(path, "<svg");
+    check(!doc.load(path, error), "reject replacement");
+    data.clear();
+    check(doc.svgData(data, error) && error.empty() && data == xml, "copy SVGZ after a failed reload");
 }
 
 void checkRender(const SvgDoc& doc) {
@@ -82,6 +108,7 @@ int main() {
     checkSize(path, "width='100%' height='100%' viewBox='0 0 60 10'", 60, 10);
     checkSize(path, "", 300, 150);
     check(doc.load(doc.path(), error) && doc.width() == 300, "reloading the current path");
+    checkCopy(path);
     fs::remove(bad);
     fs::remove(path);
     fs::remove(dir);

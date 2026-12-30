@@ -14,15 +14,21 @@
 
 namespace {
 
-constexpr int TabWidth = 184, ArrowWidth = 32, CloseInset = 20;
+int tabWidth() noexcept { return Ui::px(184); }
+int arrowWidth() noexcept { return Ui::px(32); }
+int closeInset() noexcept { return Ui::px(20); }
 
 void drawArrow(cairo_t* cr, int x, int y, int direction, bool enabled, bool hover) {
-    if (enabled && hover) Ui::box(cr, x - 13, y - 13, 26, 26, 5, 0x393f49);
+    cairo_save(cr);
+    cairo_translate(cr, x, y);
+    cairo_scale(cr, Ui::scale(), Ui::scale());
+    if (enabled && hover) Ui::box(cr, -13, -13, 26, 26, 5, 0x393f49);
     Ui::color(cr, enabled ? Ui::Ink : 0x59616b);
-    cairo_move_to(cr, x - 2 * direction, y - 5);
-    cairo_line_to(cr, x + 3 * direction, y);
-    cairo_line_to(cr, x - 2 * direction, y + 5);
+    cairo_move_to(cr, -2 * direction, -5);
+    cairo_line_to(cr, 3 * direction, 0);
+    cairo_line_to(cr, -2 * direction, 5);
     cairo_stroke(cr);
+    cairo_restore(cr);
 }
 
 } // namespace
@@ -58,11 +64,11 @@ void WgtTabs::setTabs(const std::vector<std::string>& paths, int activeIndex) {
 }
 
 int WgtTabs::contentWidth() const noexcept {
-    return static_cast<int>(labels.size()) * TabWidth;
+    return static_cast<int>(labels.size()) * tabWidth();
 }
 
 int WgtTabs::page() const noexcept {
-    return contentWidth() <= area.w ? area.w : std::max(0, area.w - 2 * ArrowWidth);
+    return contentWidth() <= area.w ? area.w : std::max(0, area.w - 2 * arrowWidth());
 }
 
 int WgtTabs::limit() const noexcept {
@@ -71,8 +77,8 @@ int WgtTabs::limit() const noexcept {
 
 void WgtTabs::reveal() {
     if (active >= 0) {
-        const int left = active * TabWidth;
-        firstPixel = std::clamp(firstPixel, left - std::max(0, page() - TabWidth), left);
+        const int left = active * tabWidth();
+        firstPixel = std::clamp(firstPixel, left - std::max(0, page() - tabWidth()), left);
     }
     firstPixel = std::clamp(firstPixel, 0, limit());
     hover = pressed = {};
@@ -81,7 +87,7 @@ void WgtTabs::reveal() {
 
 void WgtTabs::scroll(int direction) {
     if (!direction) return;
-    const int step = std::min(TabWidth, page());
+    const int step = std::min(tabWidth(), page());
     firstPixel = std::clamp(firstPixel + (direction > 0 ? step : -step), 0, limit());
     if (hover.index >= 0) hover = {};
     pressed = {};
@@ -91,12 +97,12 @@ void WgtTabs::scroll(int direction) {
 WgtTabs::Target WgtTabs::hit(const ExPoint& point) const noexcept {
     if (!area.contain(point)) return {};
     const int x = point.x - area.x, y = point.y - area.y;
-    if (x >= page()) return {x < page() + ArrowWidth ? Part::Previous : Part::Next};
+    if (x >= page()) return {x < page() + arrowWidth() ? Part::Previous : Part::Next};
     const int pixel = x + firstPixel;
     if (pixel >= contentWidth()) return {};
-    const int dx = pixel % TabWidth - (TabWidth - CloseInset);
-    const bool close = std::abs(dx) <= 12 && std::abs(y - area.h / 2) <= 12;
-    return {close ? Part::Close : Part::Tab, pixel / TabWidth};
+    const int dx = pixel % tabWidth() - (tabWidth() - closeInset());
+    const bool close = std::abs(dx) <= Ui::px(12) && std::abs(y - area.h / 2) <= Ui::px(12);
+    return {close ? Part::Close : Part::Tab, pixel / tabWidth()};
 }
 
 uint32 WgtTabs::onInput(ExWidget*, ExCbInfo* info) {
@@ -141,31 +147,35 @@ void WgtTabs::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* d
     cairo_save(gl);
     cairo_rectangle(gl, 0, 0, width, rect.h);
     cairo_clip(gl);
-    for (int i = firstPixel / TabWidth; i < static_cast<int>(labels.size()); ++i) {
-        const int x = i * TabWidth - firstPixel;
+    for (int i = firstPixel / tabWidth(); i < static_cast<int>(labels.size()); ++i) {
+        const int x = i * tabWidth() - firstPixel;
         if (x >= width) break;
         const bool selected = i == active;
         const bool over = hover.index == i;
-        const int cross = x + TabWidth - CloseInset;
-        if (selected || over) Ui::box(gl, x, 0, TabWidth, rect.h - 1, 0, selected ? 0x2c323b : Ui::Panel);
-        Ui::box(gl, x + TabWidth - 1, 0, 1, rect.h, 0, Ui::Edge);
-        if (selected) Ui::box(gl, x, rect.h - 2, TabWidth - 1, 2, 0, Ui::Accent);
+        const int cross = x + tabWidth() - closeInset();
+        if (selected || over) Ui::box(gl, x, 0, tabWidth(), rect.h - 1, 0, selected ? 0x2c323b : Ui::Panel);
+        Ui::box(gl, x + tabWidth() - 1, 0, 1, rect.h, 0, Ui::Edge);
+        if (selected) Ui::box(gl, x, rect.h - 2, tabWidth() - 1, 2, 0, Ui::Accent);
         const unsigned ink = selected || over ? Ui::Ink : Ui::Muted;
-        Ui::label(gl, labels[i], x + 15, center, TabWidth - 51, 14, ink, selected);
-        if (over && hover.part == Part::Close) Ui::box(gl, cross - 11, center - 11, 22, 22, 5, 0x464e59);
+        Ui::label(gl, labels[i], x + Ui::px(15), center, tabWidth() - Ui::px(51), ink, selected);
+        cairo_save(gl);
+        cairo_translate(gl, cross, center);
+        cairo_scale(gl, Ui::scale(), Ui::scale());
+        if (over && hover.part == Part::Close) Ui::box(gl, -11, -11, 22, 22, 5, 0x464e59);
         Ui::color(gl, ink);
-        cairo_move_to(gl, cross - 4, center - 4);
-        cairo_line_to(gl, cross + 4, center + 4);
-        cairo_move_to(gl, cross + 4, center - 4);
-        cairo_line_to(gl, cross - 4, center + 4);
+        cairo_move_to(gl, -4, -4);
+        cairo_line_to(gl, 4, 4);
+        cairo_move_to(gl, 4, -4);
+        cairo_line_to(gl, -4, 4);
         cairo_stroke(gl);
+        cairo_restore(gl);
     }
     cairo_restore(gl);
 
     if (width < rect.w) {
         Ui::box(gl, width, 0, 1, rect.h, 0, Ui::Edge);
-        const int x = width + ArrowWidth / 2;
+        const int x = width + arrowWidth() / 2;
         drawArrow(gl, x, center, -1, firstPixel > 0, hover.part == Part::Previous);
-        drawArrow(gl, x + ArrowWidth, center, 1, firstPixel < limit(), hover.part == Part::Next);
+        drawArrow(gl, x + arrowWidth(), center, 1, firstPixel < limit(), hover.part == Part::Next);
     }
 }

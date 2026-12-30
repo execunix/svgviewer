@@ -4,6 +4,7 @@
  */
 
 #include "wndmain.h"
+#include "clipboard.h"
 #include "res.h"
 #include <explat.h>
 #include <algorithm>
@@ -41,10 +42,16 @@ bool WndMain::start(bool interactive) {
     setOpaque(true);
     drawFunc = ExDrawFunc(this, &WndMain::onDrawTitle);
     flushFunc = ExFlushFunc(&display, &LcdOut::onFlush);
+#ifdef WIN32
+    paintFunc = ExFlushFunc(&display, &LcdOut::onPaint);
+#endif
     addListener(this, &WndMain::onLayout, Ex_CbLayout);
     addFilter(this, &WndMain::onFilter);
 
-    const char* const names[Count] = {"Open", "Reload", "Zoom out", "Zoom in", "1:1", "Fit", "Background", "Explorer"};
+    const char* const names[Count] = {
+        "Open", "Copy", "Reload", "Zoom out", "Zoom in", "1:1", "Fit", "Background", "Explorer",
+        "Decrease UI font", "Reset UI font", "Increase UI font"
+    };
     for (int i = 0; i < Count; ++i) {
         auto& button = buttons[i];
         if (button.init(this, names[i], names[i], i)) return false;
@@ -64,7 +71,9 @@ bool WndMain::start(bool interactive) {
     status.drawFunc = ExDrawFunc(this, &WndMain::onDrawStatus);
     layout(area);
     if (!interactive) return true;
-#ifdef CONF_X11
+#ifdef WIN32
+    return showWindow(0UL, WS_OVERLAPPEDWINDOW);
+#elif defined(CONF_X11)
     if (!showWindow(0UL, 0, 0, false)) return false;
     XSizeHints hints{};
     hints.flags = PMinSize;
@@ -98,6 +107,7 @@ bool WndMain::load(const std::string& file) {
 
 void WndMain::selectTab(int index, bool reveal) {
     error.clear();
+    copied = false;
     active = index;
     svg.show(active < 0 ? nullptr : pages[active].get());
     const auto& doc = svg.document();
@@ -142,7 +152,8 @@ void WndMain::fail(const std::string& reason) {
 }
 
 int WndMain::treeWidth(int requested) const noexcept {
-    return std::clamp(requested, MinTree, std::max(MinTree, area.w - SplitterWidth - MinView));
+    const int minimum = Ui::px(MinTree);
+    return std::clamp(requested, minimum, std::max(minimum, area.w - Ui::px(SplitterWidth) - MinView));
 }
 
 void WndMain::showResizeCursor(bool show) {
@@ -150,7 +161,9 @@ void WndMain::showResizeCursor(bool show) {
     resizeHover = show;
     splitter.damage();
     status.damage();
-#ifdef CONF_X11
+#ifdef WIN32
+    if (getHwnd()) SetCursor(LoadCursor(nullptr, show ? IDC_SIZEWE : IDC_ARROW));
+#elif defined(CONF_X11)
     auto* const display = ExApp::x11.display;
     if (!display || getHwnd() == None) return;
     if (show) {
@@ -195,38 +208,61 @@ uint32 WndMain::onSplitter(ExWidget*, ExCbInfo* info) {
 
 uint32 WndMain::onLayout(ExWidget*, ExCbInfo* info) {
     const int w = area.w, h = area.h;
-    const int left = w >= 730 ? 180 : 16;
+    using Ui::px;
+    // At a narrow width retain the controls and use icon-only Open and Fit buttons.
+    const bool compact = w < px(800);
+    const int left = w >= px(976) ? 180 : compact ? 8 : 16;
     const auto position = [&](Action action, int x, int width) {
-        buttons[action].setArea(ExRect(x, 13, width, 34));
+        const int start = (x < 0 ? w : 0) + px(x);
+        buttons[action].setArea(ExRect(start, px(13), px(x + width) - px(x), px(34)));
     };
-    position(OpenFile, left, 94);
-    position(Reload, left + 102, 36);
-    position(Sidebar, left + 144, 36);
-    position(Smaller, w - 370, 34);
-    position(Larger, w - 262, 34);
-    position(Original, w - 210, 48);
-    position(Fit, w - 158, 72);
-    position(Background, w - 60, 40);
+    position(OpenFile, left, compact ? 42 : 94);
+    position(Copy, left + (compact ? 44 : 102), compact ? 42 : 88);
+    position(Reload, left + (compact ? 88 : 198), 36);
+    position(Sidebar, left + (compact ? 126 : 240), 36);
+    position(Smaller, compact ? -252 : -370, 34);
+    position(Larger, compact ? -166 : -262, 34);
+    position(Original, compact ? -128 : -210, compact ? 42 : 48);
+    position(Fit, compact ? -84 : -158, compact ? 40 : 72);
+    position(Background, compact ? -44 : -60, compact ? 36 : 40);
 
+    // Keep the font controls near the center during successive size changes.
+    const int step = px(compact ? 36 : 40);
+    const int minimum = buttons[Sidebar].area.right() + px(4);
+    const int maximum = buttons[Smaller].area.x - 3 * step - px(4);
+    const int fontLeft = std::clamp((w - 3 * step) / 2, minimum, std::max(minimum, maximum));
+    for (int i = 0; i < 3; ++i)
+        buttons[FontSmaller + i].setArea(ExRect(fontLeft + i * step, px(13), step, px(34)));
+
+    const int top = px(Ui::Header), footer = px(Ui::Footer), tabHeight = px(40);
+    const int height = std::max(1, h - top - footer);
     int sidebar = 0;
     if (tree.isFlagVisible()) {
-        const int natural = std::clamp(w / 4, 204, 248) - SplitterWidth;
+        const int divider = px(SplitterWidth);
+        const int natural = std::clamp(w / 4, px(204), px(248)) - divider;
         const int width = treeWidth(preferredWidth ? preferredWidth : natural);
-        const int height = std::max(1, h - Ui::Header - Ui::Footer);
-        tree.arrange(ExRect(0, Ui::Header, width, height));
-        splitter.setArea(ExRect(width, Ui::Header, SplitterWidth, height));
-        sidebar = width + SplitterWidth;
+        tree.arrange(ExRect(0, top, width, height));
+        splitter.setArea(ExRect(width, top, divider, height));
+        sidebar = width + divider;
     }
     const int content = std::max(1, w - sidebar);
-    tabs.arrange(ExRect(sidebar, Ui::Header, content, 40));
-    svg.arrange(ExRect(sidebar, Ui::Header + 40, content, std::max(1, h - Ui::Header - Ui::Footer - 40)));
-    status.setArea(ExRect(0, h - Ui::Footer, w, Ui::Footer));
+    tabs.arrange(ExRect(sidebar, top, content, tabHeight));
+    svg.arrange(ExRect(sidebar, top + tabHeight, content, std::max(1, height - tabHeight)));
+    status.setArea(ExRect(0, h - footer, w, footer));
     picker.layout(w, h);
     info->subtype = Ex_LayoutDone;
     return Ex_Continue;
 }
 
 void WndMain::command(Action action) {
+    if (action == FontSmaller || action == FontReset || action == FontLarger) {
+        const int level = action == FontReset ? Ui::DefaultLevel : Ui::level() + (action == FontLarger ? 1 : -1);
+        if (Ui::setLevel(level)) {
+            layout(area);
+            damage(area);
+        }
+        return;
+    }
     if (active < 0 && action != OpenFile && action != Sidebar) return;
     const auto center = svg.area.center();
     switch (action) {
@@ -238,6 +274,11 @@ void WndMain::command(Action action) {
             error = "Cannot open the file picker.";
             status.damage();
         }
+        return;
+    case Copy:
+        copied = copyVector(getHwnd(), svg.document(), error);
+        buttons[Copy].damage();
+        status.damage();
         return;
     case Sidebar:
         showResizeCursor(false);
@@ -272,6 +313,10 @@ bool WndMain::key(ExMsg& msg) {
     if (msg.lParam & Ex_KeyModAlt) return false;
     if (msg.lParam & Ex_KeyModCtrl) {
         switch (msg.wParam) {
+        case VK_OEM_MINUS: case VK_SUBTRACT: command(FontSmaller); return true;
+        case VK_OEM_PLUS: case VK_ADD: command(FontLarger); return true;
+        case '0': case VK_NUMPAD0: command(FontReset); return true;
+        case 'C': command(Copy); return true;
         case 'W': closeTab(active); return true;
         case 'B': command(Sidebar); return true;
         case VK_TAB:
@@ -312,21 +357,39 @@ bool WndMain::key(ExMsg& msg) {
 
 uint32 WndMain::onFilter(ExWindow*, ExCbInfo* info) {
     auto& msg = *info->exmsg;
+#ifdef WIN32
+    if (!display.normalize(msg)) return Ex_Break;
+    if (msg.message == WM_SETCURSOR && LOWORD(msg.lParam) == HTCLIENT && resizeHover) {
+        SetCursor(LoadCursor(nullptr, IDC_SIZEWE));
+        msg.lResult = TRUE;
+        return Ex_Break;
+    }
+#endif
     if (picker.key(msg)) return Ex_Break;
+    if (copied && (msg.message == WM_KEYDOWN || msg.message == WM_LBUTTONDOWN ||
+                   msg.message == WM_MOUSEWHEEL)) {
+        copied = false;
+        buttons[Copy].damage();
+        status.damage();
+    }
     switch (msg.message) {
     case WM_KEYDOWN:
         if (key(msg)) return Ex_Break;
         break;
-    case WM_MOUSEHWHEEL:
-        if (!picker.active() && tabs.area.contain(msg.pt))
-            tabs.scroll(static_cast<int16>(msg.wParam >> 16) > 0 ? 1 : -1);
+    case WM_MOUSEHWHEEL: {
+        if (picker.active()) return Ex_Break;
+        const int direction = static_cast<int16>(msg.wParam >> 16) > 0 ? 1 : -1;
+        if (tree.isFlagVisible() && tree.area.contain(msg.pt)) tree.scrollHorizontal(direction);
+        else if (tabs.area.contain(msg.pt)) tabs.scroll(direction);
         return Ex_Break;
+    }
     case WM_MOUSEWHEEL: {
         const bool up = static_cast<int16>(msg.wParam >> 16) > 0;
         if (picker.active()) {
             picker.wheel(up ? -1 : 1);
         } else if (tree.isFlagVisible() && tree.area.contain(msg.pt)) {
-            tree.scroll(up ? -3 : 3);
+            if (msg.wParam & Ex_PtrModShift) tree.scrollHorizontal(up ? -1 : 1);
+            else tree.scroll(up ? -3 : 3);
         } else if (tabs.area.contain(msg.pt)) {
             tabs.scroll(up ? -1 : 1);
         } else if (svg.area.contain(msg.pt)) {
@@ -339,9 +402,11 @@ uint32 WndMain::onFilter(ExWindow*, ExCbInfo* info) {
         display.mapped = msg.wParam != 0;
         if (display.mapped) damage(area);
         break;
+#ifndef WIN32
     case WM_PAINT:
         damage(area);
         return Ex_Break;
+#endif
     case WM_SIZE:
         if (!msg.sz.empty() && msg.sz != area.u.sz) {
             if (!canvas->ensureSize(msg.sz.w, msg.sz.h)) {

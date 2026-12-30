@@ -56,6 +56,24 @@ void testViewer() {
     check(!view.fitting() && view.scale() > fit, "wheel zoom");
     draw();
     const double zoom = view.scale();
+    check(Ui::font() == 10, "default UI font");
+    key(VK_OEM_MINUS, Ex_KeyModCtrl);
+    key(VK_SUBTRACT, Ex_KeyModCtrl);
+    key(VK_OEM_MINUS, Ex_KeyModCtrl);
+    int lastTop = 0;
+    for (int size : {8, 9, 10, 11, 12}) {
+        check(Ui::font() == size && ExTheme::get().fontSize == size, "five UI font sizes");
+        check(view.area.y > lastTop && window.tabBar().area.h == Ui::px(40) &&
+              view.area.y == window.tabBar().area.bottom(), "font size lays out header and tabs");
+        check(view.scale() == zoom && !view.fitting(), "manual SVG scale independent of UI text");
+        lastTop = view.area.y;
+        draw();
+        key(VK_OEM_PLUS, Ex_KeyModCtrl);
+    }
+    check(Ui::font() == 12, "clamp maximum font size");
+    key('0', Ex_KeyModCtrl);
+    check(Ui::font() == 10 && view.area.y == 100 && view.scale() == zoom, "reset UI font");
+    draw();
     key(VK_F5);
     check(!view.fitting() && view.scale() == zoom, "reload preserves zoom");
     key('1');
@@ -123,6 +141,8 @@ void testViewer() {
 
     std::string dir = (fs::temp_directory_path() / "tabs-XXXXXX").string();
     check(mkdtemp(dir.data()) != nullptr, "temporary SVG directory");
+    const auto longName = dir + "/" + std::string(120, 'W') + ".svg";
+    std::ofstream{longName};
     for (int i = 0; i < 6; ++i) {
         const auto path = dir + "/" + std::to_string(i) + ".svg";
         std::ofstream(path) << "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'/>";
@@ -162,6 +182,39 @@ void testViewer() {
     check(view.fitting() && tabs.offset() == 0, "wrap to first tab");
     key(VK_TAB, Ex_KeyModCtrl | Ex_KeyModShift);
     check(view.document().path() == selected && view.scale() == 1. && !view.fitting(), "restore zoom");
+    const auto& tree = window.explorer();
+    const auto file = tree.selection();
+    check(file == selected, "tree reveals active tab");
+    wheel.pt = tree.area.center();
+    wheel.message = WM_MOUSEHWHEEL;
+    wheel.wParam = 120U << 16;
+    const int offset = tree.horizontalOffset();
+    send(wheel);
+    check(tree.horizontalOffset() > offset, "horizontal wheel moves the file tree");
+    wheel.message = WM_MOUSEWHEEL;
+    wheel.wParam |= Ex_PtrModShift;
+    for (int i = 0; i < 40; ++i) send(wheel);
+    check(!tree.horizontalOffset(), "shift+wheel clamps at the left edge");
+    draw();
+    const int y = tree.area.bottom() - Ui::px(6);
+    auto* const row = window.getSelectable(ExPoint(5, y));
+    check(row == &tree, "horizontal track belongs to the tree");
+    const auto scrollBar = [&](int x, uint32 type) {
+        ExMsg msg(None, WM_MOUSEMOVE);
+        msg.pt = ExPoint(x, y);
+        const ExCbInfo info(type, 0U, &msg);
+        row->invokeListener(Ex_CbActivate, &info);
+    };
+    scrollBar(5, Ex_CbButPress);
+    check(window.getCapture() == &tree, "drag horizontal thumb");
+    scrollBar(tree.area.w, Ex_CbPtrMove);
+    scrollBar(tree.area.w, Ex_CbButRelease);
+    const int end = tree.horizontalOffset();
+    check(end > tree.area.w && !window.getCapture(), "right edge of a long file name");
+    scrollBar(5, Ex_CbButPress);
+    scrollBar(5, Ex_CbButRelease);
+    check(tree.horizontalOffset() < end && tree.selection() == file && view.scale() == 1. &&
+          tabs.offset() == right, "page scroll keeps the document and tabs unchanged");
     key('B', Ex_KeyModCtrl);
     check(!window.explorer().isFlagVisible() && view.area.x == 0, "hide explorer");
     key('B', Ex_KeyModCtrl);

@@ -68,7 +68,16 @@ bool SvgDoc::load(const std::string& path, std::string& error) {
     }
     GError* detail = nullptr;
     GFile* const file = g_file_new_for_path(path.c_str());
-    decltype(handle) next(rsvg_handle_new_from_gfile_sync(file, RSVG_HANDLE_FLAGS_NONE, nullptr, &detail));
+    char* buffer = nullptr;
+    gsize length = 0;
+    if (!g_file_load_contents(file, nullptr, &buffer, &length, nullptr, &detail)) {
+        g_object_unref(file);
+        return reportError(error, detail);
+    }
+    auto* const stream = g_memory_input_stream_new_from_data(buffer, length, g_free);
+    // Preserve the base file for SVGs that refer to resources in the same folder.
+    decltype(handle) next(rsvg_handle_new_from_stream_sync(stream, file, RSVG_HANDLE_FLAGS_NONE, nullptr, &detail));
+    std::unique_ptr<GInputStream, decltype(&g_object_unref)> input(stream, g_object_unref);
     g_object_unref(file);
     if (!next) return reportError(error, detail);
 
@@ -77,11 +86,42 @@ bool SvgDoc::load(const std::string& path, std::string& error) {
         error = "SVG has an invalid or empty page size.";
         return false;
     }
+    source.assign(buffer, length);
     filename = path;
     handle = std::move(next);
     pageWidth = w;
     pageHeight = h;
     error.clear();
+    return true;
+}
+
+bool SvgDoc::svgData(std::string& data, std::string& error) const {
+    error.clear();
+    if (!valid()) {
+        error = "No SVG loaded.";
+        return false;
+    }
+    if (source.compare(0, 2, "\x1f\x8b") != 0) {
+        data = source;
+        return true;
+    }
+    // SVGZ is compressed on disk, but the clipboard type is plain SVG.
+    auto* const input = g_memory_input_stream_new_from_data(source.data(), source.size(), nullptr);
+    auto* const gzip = g_zlib_decompressor_new(G_ZLIB_COMPRESSOR_FORMAT_GZIP);
+    std::unique_ptr<GInputStream, decltype(&g_object_unref)> decoded(
+        g_converter_input_stream_new(input, G_CONVERTER(gzip)), g_object_unref);
+    g_object_unref(gzip);
+    g_object_unref(input);
+    GError* detail = nullptr;
+    char buffer[16384];
+    std::string xml;
+    for (;;) {
+        const auto n = g_input_stream_read(decoded.get(), buffer, sizeof(buffer), nullptr, &detail);
+        if (n < 0) return reportError(error, detail);
+        if (n == 0) break;
+        xml.append(buffer, n);
+    }
+    data.swap(xml);
     return true;
 }
 

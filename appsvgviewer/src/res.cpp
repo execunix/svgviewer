@@ -7,8 +7,25 @@
 #include <pango/pangocairo.h>
 #include <exux2.h>
 #include <explat.h>
+#include <algorithm>
+#include <cmath>
 
 namespace {
+
+constexpr int fontSizes[] = {8, 9, 10, 11, 12};
+int fontLevel = Ui::DefaultLevel;
+PangoLayout* measure = nullptr;
+
+void configureText(PangoLayout* layout, const std::string& text, double size, bool bold) {
+    auto* const font = pango_font_description_new();
+    pango_font_description_set_family(font, "Lato, Noto Sans CJK KR, Segoe UI, sans");
+    pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
+    if (bold) pango_font_description_set_weight(font, PANGO_WEIGHT_BOLD);
+    pango_layout_set_font_description(layout, font);
+    pango_font_description_free(font);
+    pango_layout_set_single_paragraph_mode(layout, true);
+    pango_layout_set_text(layout, text.c_str(), -1);
+}
 
 std::string resourceDir() {
     const auto path = exJoinPath(exExeDir(), "res");
@@ -17,13 +34,52 @@ std::string resourceDir() {
 
 } // namespace
 
+int Ui::level() noexcept {
+    return fontLevel;
+}
+
+bool Ui::setLevel(int level) {
+    level = std::clamp(level, 0, LastLevel);
+    if (fontLevel == level) return false;
+    fontLevel = level;
+    ExTheme::get().fontSize = font();
+    return true;
+}
+
+double Ui::scale() noexcept {
+    // Leave fixed padding for the mouse targets even at the smallest font.
+    return (font() + 4.) / (fontSizes[DefaultLevel] + 4.);
+}
+
+int Ui::px(int base) noexcept {
+    return static_cast<int>(std::lround(base * scale()));
+}
+
+int Ui::font() noexcept {
+    return fontSizes[fontLevel];
+}
+
+int Ui::textWidth(const std::string& text, bool bold) {
+    if (!measure) {
+        auto* context = pango_font_map_create_context(pango_cairo_font_map_get_default());
+        measure = pango_layout_new(context);
+        g_object_unref(context);
+    }
+    configureText(measure, text, font(), bold);
+    int width = 0;
+    pango_layout_get_pixel_size(measure, &width, nullptr);
+    return width;
+}
+
 bool initRes() {
+    fontLevel = Ui::DefaultLevel;
     ExTheme::get() = {0xfff1f4f8U, 0xffa7b2c2U, 0xff74e4c1U, 0xff191c21U,
-                      0xff363d46U, 0xff49525fU, 14, 6};
+                      0xff363d46U, 0xff49525fU, Ui::font(), 6};
     return ExRes::get().ensureDefaultFont(resourceDir());
 }
 
 void finiRes() {
+    g_clear_object(&measure);
     ExRes::get().clear();
 }
 
@@ -53,20 +109,16 @@ void Ui::box(cairo_t* cr, double x, double y, double w, double h, double radius,
 }
 
 void Ui::label(cairo_t* cr, const std::string& text, int x, int centerY, int width,
-               int size, unsigned rgb, bool bold, bool center) {
+               unsigned rgb, bool bold, bool center) {
     if (width <= 0 || text.empty()) return;
     auto* const layout = pango_cairo_create_layout(cr);
-    auto* const font = pango_font_description_new();
-    pango_font_description_set_family(font, "Lato, Noto Sans CJK KR, sans");
-    pango_font_description_set_absolute_size(font, size * PANGO_SCALE);
-    if (bold) pango_font_description_set_weight(font, PANGO_WEIGHT_BOLD);
-    pango_layout_set_font_description(layout, font);
-    pango_font_description_free(font);
+    // Convert the requested device pixels to the current drawing coordinates.
+    double dx = 0., size = font();
+    cairo_device_to_user_distance(cr, &dx, &size);
+    configureText(layout, text, size, bold);
     pango_layout_set_width(layout, width * PANGO_SCALE);
-    pango_layout_set_single_paragraph_mode(layout, true);
     pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_MIDDLE);
     if (center) pango_layout_set_alignment(layout, PANGO_ALIGN_CENTER);
-    pango_layout_set_text(layout, text.c_str(), -1);
     int height = 0;
     pango_layout_get_pixel_size(layout, nullptr, &height);
     cairo_move_to(cr, x, centerY - height / 2);
