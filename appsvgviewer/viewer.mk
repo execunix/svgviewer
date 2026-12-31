@@ -31,7 +31,7 @@ include support.mk
 APPSRCS := $(sort $(wildcard src/*.cpp src/view/*.cpp))
 APPOBJS := $(addprefix $(OBJDIR)/,$(APPSRCS:.cpp=.o))
 COMMON_OBJS := $(filter-out $(OBJDIR)/src/appsvgviewer.o,$(APPOBJS))
-TEST_NAMES += svgdoc_test drawing_test
+TEST_NAMES += svgdoc_test drawing_test editor_test
 TESTS := $(addprefix $(OBJDIR)/,$(addsuffix .$(BINEXT),$(TEST_NAMES)))
 CXXSRCS := $(APPSRCS) $(addprefix tests/,$(addsuffix .cpp,$(TEST_NAMES)))
 GUI_TARGETS := $(TARGET) $(TESTS)

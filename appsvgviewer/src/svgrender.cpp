@@ -4,6 +4,7 @@
  */
 
 #include "svgdoc.h"
+#include <exglfont.h>
 #include <exglpixel.h>
 #include <exux2.h>
 #include <algorithm>
@@ -265,19 +266,166 @@ void stroke(exgl_t* cr, const Outline& path, const Shape& s, double scale) {
     }
 }
 
+// Text uses the actual font advance at this zoom, including hinting. Share
+// the anchored baseline transform between painting and pointer selection.
+struct TextRun {
+    ExglFontFace* face;
+    double size;
+    exgl_text_extents_t ink{};
+    exgl_matrix_t matrix, inverse;
+
+    TextRun(const Shape& s, View v) : face(ExRes::get().font(s.bold ? "bold" : "")),
+                                     size(std::min(2048., s.fontSize * v.sy)) {
+        exglTextExtents(face, size, s.text.c_str(), &ink);
+        const double anchor = s.anchor == Drawing::Anchor::Middle ? .5 : s.anchor == Drawing::Anchor::End ? 1 : 0;
+        const auto c = v.map({s.x + s.w / 2, s.y + s.h / 2});
+        exgl_matrix_init_translate(&matrix, c.x, c.y);
+        exgl_matrix_rotate(&matrix, s.rotation * (3.141592653589793 / 180.));
+        exgl_matrix_translate(&matrix, (anchor - .5) * s.w * v.sx, (s.fontSize - s.h / 2) * v.sy);
+        exgl_matrix_scale(&matrix, s.textScale, 1);
+        exgl_matrix_translate(&matrix, -anchor * ink.x_advance, 0);
+        if (s.italic) {
+            matrix.xy -= .2 * matrix.xx;
+            matrix.yy -= .2 * matrix.yx;
+        }
+        inverse = matrix;
+        if (exgl_matrix_invert(&inverse)) size = 0;
+    }
+};
+
+// EXGL's text API translates glyphs without rotating their masks. Transform
+// one transient mask at a time, restricted to the clipped viewport.
+struct GlyphTarget {
+    const TextRun& run;
+    uint8* pixels;
+    int stride;
+    uint32 color;
+    double left, top, right, bottom;
+
+    static void blit(void* data, int x, int y, int w, int h, const uint8* mask) {
+        const auto& t = *static_cast<GlyphTarget*>(data);
+        double l = t.right, r = t.left, top = t.bottom, bottom = t.top;
+        for (int i = 0; i < 4; ++i) {
+            double a = x + (i & 1 ? w : 0), b = y + (i & 2 ? h : 0);
+            exgl_matrix_transform_point(&t.run.matrix, &a, &b);
+            l = std::min(l, a);
+            r = std::max(r, a);
+            top = std::min(top, b);
+            bottom = std::max(bottom, b);
+        }
+        const auto sample = [&](int a, int b) {
+            return a >= 0 && a < w && b >= 0 && b < h ? mask[b * w + a] : 0;
+        };
+        for (int j = int(std::max(t.top, std::floor(top))); j < std::min(t.bottom, bottom); ++j) {
+            auto* row = reinterpret_cast<uint32*>(t.pixels + size_t(j) * t.stride);
+            for (int i = int(std::max(t.left, std::floor(l))); i < std::min(t.right, r); ++i) {
+                double u = i + .5, v = j + .5;
+                exgl_matrix_transform_point(&t.run.inverse, &u, &v);
+                u -= x + .5;
+                v -= y + .5;
+                if (!(u > -1 && v > -1 && u < w && v < h)) continue;
+                const int a = int(std::floor(u)), b = int(std::floor(v));
+                u -= a;
+                v -= b;
+                const auto lerp = [&](int k) { return (1 - u) * sample(a, k) + u * sample(a + 1, k); };
+                const auto alpha = uint32((1 - v) * lerp(b) + v * lerp(b + 1) + .5);
+                row[i] = exglOver(exglScale(t.color, alpha), row[i]);
+            }
+        }
+    }
+};
+
 void text(exgl_t* cr, const Shape& s, View v) {
+    if (s.fill.empty() && s.stroke.empty()) return;
+    const TextRun run(s, v);
+    if (!run.size) return;
     if (s.fill.empty()) Color(s.stroke, s.strokeOpacity).set(cr);
     else Color(s.fill, s.fillOpacity).set(cr);
-    exgl_set_font_face(cr, ExRes::get().font(s.bold ? "bold" : ""));
-    exgl_set_font_size(cr, std::min(2048., s.fontSize * v.sy));
-    exgl_text_extents_t ext{};
-    exgl_text_extents(cr, s.text.c_str(), &ext);
-    const double anchor = s.anchor == Drawing::Anchor::Middle ? .5 : s.anchor == Drawing::Anchor::End ? 1 : 0;
-    const Point pos = v.map({s.x + s.w * anchor, s.y + s.fontSize});
-    exglText(cr, s.text.c_str(), pos.x - anchor * ext.x_advance, pos.y);
+    if (!s.rotation && !s.italic && s.textScale == 1) {
+        exgl_set_font_face(cr, run.face);
+        exgl_set_font_size(cr, run.size);
+        exglText(cr, s.text.c_str(), run.matrix.x0, run.matrix.y0);
+        return;
+    }
+    auto* surface = exgl_get_target(cr);
+    GlyphTarget out{run, exgl_image_surface_get_data(surface), exgl_image_surface_get_stride(surface),
+                    cr->color, 0, 0, 0, 0};
+    exgl_clip_extents(cr, &out.left, &out.top, &out.right, &out.bottom);
+    exglDrawText(run.face, run.size, s.text.c_str(), 0, 0, &out, GlyphTarget::blit);
+}
+
+bool dashAt(const Shape& s, double zoom, double distance) {
+    if (s.dashArray.empty()) return true;
+    // An odd-length dash list repeats twice before its on/off cycle repeats.
+    const size_t count = s.dashArray.size() * (s.dashArray.size() % 2 ? 2 : 1);
+    const auto length = [&](size_t i) { return std::max(.01, s.dashArray[i % s.dashArray.size()] * zoom); };
+    double period = 0;
+    for (size_t i = 0; i < count; ++i) period += length(i);
+    double offset = std::fmod(distance, period);
+    for (size_t i = 0; i < count; ++i) {
+        const double span = length(i);
+        if (offset < span) return i % 2 == 0 || std::min(offset, span - offset) <= 3;
+        offset -= span;
+    }
+    return true;
 }
 
 } // namespace
+
+bool Drawing::hitTest(const Shape& s, Point p, double zoom) {
+    const bool fill = !s.fill.empty() && s.fillOpacity > 0;
+    const bool stroke = !s.stroke.empty() && s.strokeOpacity > 0;
+    if ((!fill && !stroke) || zoom <= 0) return false;
+    const View view{zoom, zoom, 0, 0};
+    if (s.kind == Kind::Text) {
+        if (!s.rotation && std::abs(p.y - s.y) > 2 * s.fontSize + 3 / zoom) return false;
+        const TextRun run(s, view);
+        auto q = view.map(p);
+        exgl_matrix_transform_point(&run.inverse, &q.x, &q.y);
+        const auto& ink = run.ink;
+        return run.size && q.x >= ink.x_bearing - 2 && q.x <= ink.x_bearing + ink.width + 2 &&
+               q.y >= ink.y_bearing - 2 && q.y <= ink.y_bearing + ink.height + 2;
+    }
+
+    const double width = stroke ? s.strokeWidth * zoom : 0;
+    const double pad = (3 + width * (s.arrow ? 5 : .5)) / zoom;
+    if (p.x < s.x - pad || p.x > s.x + s.w + pad || p.y < s.y - pad || p.y > s.y + s.h + pad)
+        return false;
+
+    // Use the same flattened contours and winding rule as the rasterizer.
+    // Only fills close an open subpath implicitly.
+    Outline path;
+    outline(path, s, view);
+    p = view.map(p);
+    int winding = 0;
+    size_t start = 0;
+    double distance = 0;
+    for (size_t i = 0; i < path.size(); ++i) {
+        if (path[i].start) {
+            start = i;
+            distance = 0;
+        }
+        const bool close = i + 1 == path.size() || path[i + 1].start;
+        const Point a = path[i], b = path[close ? start : i + 1];
+        const double dx = b.x - a.x, dy = b.y - a.y;
+        if (stroke && !close) {
+            const double length = std::hypot(dx, dy);
+            if (length > 0) {
+                const double along = ((p.x - a.x) * dx + (p.y - a.y) * dy) / length;
+                const double normal = std::abs((p.x - a.x) * dy - (p.y - a.y) * dx) / length;
+                const double gap = std::max({-along, along - length, 0.});
+                if (std::hypot(gap, normal) <= 3 + .5 * width &&
+                    dashAt(s, zoom, distance + std::clamp(along, 0., length))) return true;
+                distance += length;
+                if (s.arrow && i + 2 == path.size() && along <= length &&
+                    length - along <= 4 * width && normal <= (length - along) / 2) return true;
+            }
+        }
+        if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * dx / dy)
+            winding += dy > 0 ? 1 : -1;
+    }
+    return fill && (s.evenOdd ? winding % 2 != 0 : winding != 0);
+}
 
 bool SvgDoc::render(exgl_t* cr, std::string& error) const {
     if (!valid() || exgl_status(cr) != EXGL_STATUS_SUCCESS) {

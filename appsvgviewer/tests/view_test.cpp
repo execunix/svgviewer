@@ -8,6 +8,7 @@
 #include "view/wndmain.h"
 #include "watch.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -227,6 +228,122 @@ void testViewer() {
     key('B', Ex_KeyModCtrl);
     check(window.explorer().isFlagVisible() && view.area.x > 0, "restore explorer");
     draw();
+    // Exercise real UI actions against the empty last tab, including a
+    // non-destructive save, cancellation, and state restoration across tabs.
+    resize.sz = ExSize(1280, 748);
+    send(resize);
+    key('F');
+    const auto full = view.area;
+    key('E');
+    check(view.editing() && view.area.x == full.x && view.area.w < full.w && view.area.y > full.y,
+          "show tools and property panel without moving the explorer");
+    draw();
+    const auto pointer = [&](ExPoint where, uint32 event, uint32 kind) {
+        ExMsg msg(None, event);
+        msg.pt = where;
+        const ExCbInfo info(kind, 0U, &msg);
+        window.getSelectable(where)->invokeListener(Ex_CbActivate, &info);
+    };
+    const auto gesture = [&](ExPoint a, ExPoint b) {
+        pointer(a, WM_LBUTTONDOWN, Ex_CbButPress);
+        pointer(b, WM_MOUSEMOVE, Ex_CbPtrMove);
+        draw();
+        pointer(b, WM_LBUTTONUP, Ex_CbButRelease);
+        check(!window.getCapture(), "release after editing");
+    };
+    const auto mid = view.area.center();
+    key('M');
+    gesture({mid.x - 70, mid.y - 60}, {mid.x + 70, mid.y + 60});
+    const auto& shapes = view.document().drawing().shapes;
+    check(shapes.size() == 1 && shapes.front().kind == Drawing::Kind::Rectangle, "create rectangle");
+    const double startX = shapes.front().x, widthBefore = shapes.front().w;
+    gesture(mid, {mid.x + 32, mid.y});
+    check(shapes.front().x > startX, "drag object");
+    key('Z', Ex_KeyModCtrl);
+    check(std::abs(shapes.front().x - startX) < 1e-6, "single undo per drag");
+    gesture({mid.x + 70, mid.y + 60}, {mid.x + 100, mid.y + 85});
+    check(shapes.front().w > widthBefore, "corner resize");
+    key('D', Ex_KeyModCtrl);
+    check(shapes.size() == 2, "duplicate");
+    key(VK_DELETE);
+    check(shapes.size() == 1, "delete selected");
+    key('Z', Ex_KeyModCtrl);
+    check(shapes.size() == 2, "undo deletion");
+    key('Y', Ex_KeyModCtrl);
+    check(shapes.size() == 1, "redo deletion");
+    key('A', Ex_KeyModCtrl);
+    key(VK_RIGHT);
+    check(shapes.front().x > startX, "nudge selection");
+    const auto edited = view.document().xml();
+    key('R');
+    check(ExDialog::active(window), "protect unsaved changes on reload");
+    key(VK_ESCAPE);
+    key('W', Ex_KeyModCtrl);
+    check(ExDialog::active(window) && window.tabCount() == 7, "protect unsaved changes on close");
+    key(VK_ESCAPE);
+    key('Q');
+    check(ExDialog::active(window), "protect unsaved changes on quit");
+    key(VK_ESCAPE);
+    key(VK_TAB, Ex_KeyModCtrl);
+    check(!view.editing(), "edit mode local to tab");
+    key(VK_TAB, Ex_KeyModCtrl | Ex_KeyModShift);
+    check(view.editing() && view.document().xml() == edited, "edits restored with tab");
+    key('S', Ex_KeyModCtrl);
+    check(ExDialog::active(window), "save picker");
+    draw();
+    key(VK_RETURN);
+    const auto saved = (fs::path(selected).parent_path() / "5-edited.svg").string();
+    check(!ExDialog::active(window) && view.document().path() == saved && fs::is_regular_file(saved),
+          "save to suggested path");
+    SvgDoc savedDoc;
+    std::string reason;
+    check(savedDoc.load(saved, reason) && savedDoc.xml() == edited, "save edited XML");
+    check(savedDoc.load(selected, reason) && savedDoc.drawing().shapes.empty(), "leave original untouched");
+    key('A', Ex_KeyModCtrl);
+    key(VK_DOWN);
+    const auto replaceSaved = [&] {
+        key('S', Ex_KeyModCtrl | Ex_KeyModShift);
+        key('L', Ex_KeyModCtrl);
+        for (const char c : std::string("5-edited.svg")) send(ExMsg(None, WM_CHAR, c, 0));
+        key(VK_RETURN);
+        check(ExDialog::active(window), "replace prompts separately");
+    };
+    replaceSaved();
+    key(VK_RETURN);
+    check(!ExDialog::active(window) && savedDoc.load(saved, reason) && savedDoc.xml() == edited,
+          "default action cancels replacement");
+    replaceSaved();
+    key(VK_TAB);
+    key(VK_RETURN);
+    check(!ExDialog::active(window) && savedDoc.load(saved, reason) && savedDoc.xml() != edited &&
+          savedDoc.xml() == view.document().xml(), "explicit replacement");
+    key('T');
+    gesture(mid, mid);
+    check(shapes.size() == 2 && shapes.back().kind == Drawing::Kind::Text, "text tool");
+    send(ExMsg(None, WM_CHAR, 0xD55C, 0));
+    send(ExMsg(None, WM_CHAR, 0xAE00, 0));
+    key(VK_RETURN);
+    check(shapes.back().text == u8"\uD55C\uAE00", "apply Unicode from the properties panel");
+    key('Z', Ex_KeyModCtrl);
+    key('Z', Ex_KeyModCtrl);
+    check(view.document().xml() == savedDoc.xml(), "undo text field and creation separately");
+    key('P');
+    gesture({mid.x - 90, mid.y - 20}, {mid.x + 90, mid.y + 40});
+    check(view.tool() == EditTool::Nodes && shapes.size() == 2, "curve tool switches to nodes");
+    const double originalControl = shapes.back().path.at(1).control1.y;
+    gesture({mid.x - 30, mid.y - 20}, {mid.x - 30, mid.y - 80});
+    check(shapes.back().path.at(1).control1.y < originalControl, "drag Bezier control");
+    key('Z', Ex_KeyModCtrl);
+    key('Z', Ex_KeyModCtrl);
+    key('M');
+    pointer(mid, WM_LBUTTONDOWN, Ex_CbButPress);
+    pointer({mid.x + 60, mid.y + 30}, WM_MOUSEMOVE, Ex_CbPtrMove);
+    key(VK_ESCAPE);
+    check(!window.getCapture() && view.document().xml() == savedDoc.xml(), "cancel drag without editing");
+    key('E');
+    check(!view.editing() && view.area.w == full.w && view.area.y == full.y, "restore view layout");
+    draw();
+
     for (int i = 7; i > 0; --i) {
         key('W', Ex_KeyModCtrl);
         check(window.tabCount() == i - 1, "close active tab");

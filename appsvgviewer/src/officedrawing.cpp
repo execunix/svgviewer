@@ -196,6 +196,8 @@ class Writer {
         if (line) xml << "<a:cNvCxnSpPr/></a:nvCxnSpPr>";
         else xml << "<a:cNvSpPr txBox=\"" << label << "\"/></a:nvSpPr>";
         xml << "<a:spPr><a:xfrm";
+        if (label && s.rotation)
+            xml << " rot=\"" << std::lround(s.rotation * 60000) << "\"";
         if (line && s.path.front().end.x > s.path.back().end.x) xml << " flipH=\"1\"";
         if (line && s.path.front().end.y > s.path.back().end.y) xml << " flipV=\"1\"";
         xml << "><a:off x=\"" << emu(s.x) << "\" y=\"" << emu(s.y) << "\"/><a:ext cx=\"" << emu(s.w)

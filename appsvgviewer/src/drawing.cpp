@@ -205,18 +205,6 @@ std::string color(std::string s, double& alpha) {
     return hex;
 }
 
-struct Matrix {
-    double xx = 1, yx = 0, xy = 0, yy = 1, x0 = 0, y0 = 0;
-
-    void append(const Matrix& m) {
-        *this = {xx * m.xx + xy * m.yx, yx * m.xx + yy * m.yx,
-                 xx * m.xy + xy * m.yy, yx * m.xy + yy * m.yy,
-                 xx * m.x0 + xy * m.y0 + x0, yx * m.x0 + yy * m.y0 + y0};
-    }
-    void translate(double x, double y) { append({1, 0, 0, 1, x, y}); }
-    void scale(double x, double y) { append({x, 0, 0, y, 0, 0}); }
-};
-
 void transform(Matrix& m, View s) {
     for (size_t pos = 0; pos < s.size();) {
         const auto start = s.find('(', pos);
@@ -245,7 +233,7 @@ void transform(Matrix& m, View s) {
 }
 
 Point mapped(const Matrix& m, Point p) {
-    p = {m.xx * p.x + m.xy * p.y + m.x0, m.yx * p.x + m.yy * p.y + m.y0};
+    p = m.apply(p);
     require(std::abs(p.x) <= MaxCoordinate && std::abs(p.y) <= MaxCoordinate);
     return p;
 }
@@ -341,7 +329,9 @@ bool joinArrow(Shape& line, const Shape& head) {
 struct Style {
     Matrix matrix;
     Attrs props;
-    double alpha = 1, fontSize = 16;
+    double alpha = 1, fontSize = 16, localOpacity = 1;
+    size_t element = 0;
+    bool instance = false;
 
     void apply(const Attrs& a) {
         transform(matrix, get(a, "transform"));
@@ -382,10 +372,13 @@ double textWidth(View text, bool bold) {
 void textBox(Shape& s, const Style& style, Point cursor) {
     const auto& m = style.matrix;
     const auto& a = style.props;
-    require(m.xx > 0 && m.yy > 0 && !m.xy && !m.yx);
+    const double sx = std::hypot(m.xx, m.yx), sy = std::hypot(m.xy, m.yy);
+    require(sx > 0 && sy > 0 && m.xx * m.yy > m.xy * m.yx);
+    s.rotation = std::atan2(m.yx, m.xx) / Rad;
+    s.textScale = sx / sy;
     s.kind = Kind::Text;
     require(s.text.size() <= 32768);
-    s.fontSize = style.fontSize * m.yy;
+    s.fontSize = style.fontSize * sy;
     require(s.fontSize >= .02 && s.fontSize <= 4096);
     s.family = get(a, "font-family", "Arial");
     s.family = trim(s.family.substr(0, s.family.find(',')));
@@ -399,10 +392,12 @@ void textBox(Shape& s, const Style& style, Point cursor) {
     const auto align = get(a, "text-anchor");
     s.anchor = align == "middle" ? Anchor::Middle : align == "end" ? Anchor::End : Anchor::Start;
     const auto origin = mapped(m, cursor);
-    s.w = (textWidth(s.text, s.bold) * 1.06 + .25) * s.fontSize;
+    s.w = (textWidth(s.text, s.bold) * 1.06 + .25) * s.fontSize * s.textScale;
     s.h = 1.3 * s.fontSize;
-    s.x = origin.x - (s.anchor == Anchor::End ? s.w : s.anchor == Anchor::Middle ? s.w / 2 : 0);
-    s.y = origin.y - s.fontSize;
+    const double dx = s.w * (s.anchor == Anchor::End ? -.5 : s.anchor == Anchor::Middle ? 0 : .5);
+    const double dy = s.h / 2 - s.fontSize;
+    s.x = origin.x + (m.xx * dx - m.yx * dy) / sx - s.w / 2;
+    s.y = origin.y + (m.yx * dx + m.xx * dy) / sx - s.h / 2;
 }
 
 // Preserve the outline of a rotated or skewed rectangle or ellipse as a path.
@@ -537,7 +532,11 @@ class Reader {
 
     void index(const Node& node, const Node* parent = nullptr) {
         limit(++nodes <= 50000);
-        if (!strict) parents.emplace(&node, parent);
+        if (!strict) {
+            parents.emplace(&node, parent);
+            require(node.index == doc.elements.size());
+            doc.elements.push_back({node.name, node, parent ? parent->index : 0, {}});
+        }
         if (node.name == "style") {
             require(!strict);
             stylesheet(node.text);
@@ -647,6 +646,12 @@ class Reader {
 
     void add(Shape s, const Style& style) {
         limit(doc.shapes.size() < 10000);
+        s.element = style.element;
+        s.opacity = style.localOpacity;
+        if (!strict) {
+            const auto& tag = doc.elements[s.element].name;
+            s.editablePath = tag == "path" || tag == "line" || tag == "polyline" || tag == "polygon";
+        }
         const auto& p = style.props;
         const auto& m = style.matrix;
         if (!s.path.empty()) {
@@ -685,7 +690,9 @@ class Reader {
         s.strokeWidth = length(get(p, "stroke-width", "1"), diagonal, style.fontSize) * scale;
         require(s.strokeWidth >= 0 && s.strokeWidth <= 2000);
         if (!s.strokeWidth) s.stroke.clear();
-        if (s.fill.empty() && s.stroke.empty()) return;
+        // Keep transparent objects in the editable view so the user can
+        // restore their paint without losing the current selection.
+        if (strict && s.fill.empty() && s.stroke.empty()) return;
         if (strict && !clipPolygon(s, doc.width, doc.height)) return;
         const auto marker = get(p, "marker-end", "none");
         if (marker != "none") {
@@ -763,6 +770,13 @@ class Reader {
             doc.partial = true;
         }
         style.apply(a);
+        // A use instance owns all geometry expanded from its reference. Never
+        // redirect a change to the shared definition or another instance.
+        if (!strict && !style.instance) {
+            style.element = node.index;
+            style.localOpacity = opacity(a, "opacity");
+            doc.elements[node.index].matrix = style.matrix;
+        }
         if (kind == "g" || (kind == "svg" && depth == 0) ||
             (!strict && (kind == "a" || kind == "svg" || kind == "switch"))) {
             for (const auto& child : node.children) {
@@ -779,11 +793,12 @@ class Reader {
         const auto X = [&](const char* key) { return length(get(a, key, "0"), width, style.fontSize); };
         const auto Y = [&](const char* key) { return length(get(a, key, "0"), height, style.fontSize); };
         if (kind == "use") {
+            style.instance = true;
             m.translate(X("x"), Y("y"));
             visit(reference(get(a, "href")), style, depth + 1);
             return;
         }
-        if (style.alpha == 0 || get(style.props, "visibility") == "hidden") return;
+        if ((strict && style.alpha == 0) || get(style.props, "visibility") == "hidden") return;
         Shape s;
         if (kind == "path") {
             require(parsePath(get(a, "d"), s.path));
@@ -865,6 +880,7 @@ public:
             width = v[2];
             height = v[3];
         }
+        doc.viewport = style.matrix;
         visit(root, std::move(style), 0);
         require(!strict || !doc.shapes.empty());
     }
@@ -874,7 +890,7 @@ public:
 
 bool parse(const SvgXml::Node& root, double width, double height, Document& drawing, bool strict) {
     if (!(width > 0 && width <= MaxCoordinate && height > 0 && height <= MaxCoordinate)) return false;
-    Document out{width, height, {}};
+    Document out{width, height, {}, false, {}, {}};
     try {
         Reader(out, strict).run(root);
     } catch (const Unsupported&) {
@@ -889,6 +905,20 @@ bool parse(const SvgXml::Node& root, double width, double height, Document& draw
 bool parse(const std::string& svg, double width, double height, Document& drawing) {
     Node root;
     return svg.size() <= 16 * 1024 * 1024 && SvgXml::parse(svg, root) && parse(root, width, height, drawing, true);
+}
+
+void applyStyle(std::unordered_map<std::string, std::string>& attributes, const std::string& style) {
+    declarations(attributes, style);
+}
+
+bool validColor(const std::string& text) {
+    double alpha = 1;
+    try {
+        color(text, alpha);
+        return true;
+    } catch (const Unsupported&) {
+        return false;
+    }
 }
 
 std::string escape(const std::string& text) {

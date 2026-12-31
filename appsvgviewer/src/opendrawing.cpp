@@ -169,9 +169,16 @@ void shape(std::ostream& out, const Shape& s, size_t id, double mm) {
                      s.kind == Kind::Text ? "frame" : "path";
     const auto p = origin(s);
     const auto begin = [&](char prefix) {
-        out << "<draw:" << tag << " draw:style-name=\"" << prefix << id << "\" svg:x=\"" << p.x * mm
-            << "mm\" svg:y=\"" << p.y * mm << "mm\" svg:width=\"" << s.w * mm
-            << "mm\" svg:height=\"" << s.h * mm << "mm\"";
+        out << "<draw:" << tag << " draw:style-name=\"" << prefix << id << "\"";
+        if (s.kind == Kind::Text && s.rotation) {
+            const double a = s.rotation * std::acos(-1.) / 180.;
+            const double x = p.x + ((1 - std::cos(a)) * s.w + std::sin(a) * s.h) / 2;
+            const double y = p.y + ((1 - std::cos(a)) * s.h - std::sin(a) * s.w) / 2;
+            out << " draw:transform=\"rotate(" << -a << ") translate(" << x * mm << "mm " << y * mm << "mm)\"";
+        } else {
+            out << " svg:x=\"" << p.x * mm << "mm\" svg:y=\"" << p.y * mm << "mm\"";
+        }
+        out << " svg:width=\"" << s.w * mm << "mm\" svg:height=\"" << s.h * mm << "mm\"";
     };
     const bool split = separateOutline(s);
     if (split) {

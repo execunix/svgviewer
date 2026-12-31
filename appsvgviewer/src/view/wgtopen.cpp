@@ -59,8 +59,11 @@ WgtOpen::~WgtOpen() {
 }
 
 bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
-                   std::function<void(const std::string&)> onOpen) {
+                   std::function<void(const std::string&)> onOpen, bool saveAs) {
     if (!window || active()) return false;
+    saving = saveAs;
+    confirming = false;
+    suggested = saving ? exBaseName(currentPath) : "";
     layer = ExDialog::createBackdrop(window, 0x99080B0FU);
     if (!layer) return false;
     panel = ExPanel::create(layer);
@@ -69,7 +72,7 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     panel->setBorderWidth(1);
     panel->setBorderColor(0xFF424B57U);
     title = control<ExLabel>(panel, "openTitle");
-    title->setText("Open SVG");
+    title->setText(saving ? "Save as SVG" : "Open SVG");
     title->setFontSize(Ui::font());
     up = control<ExXmlButton>(panel, "up", Button);
     up->setText("Up");
@@ -81,7 +84,7 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     files->on(ExEvent::Change, [this](ExBasic&, int32 index) {
         lastClick = {};
         path->setValue(exJoinPath(directory, files->getItem(index)));
-        notify("Enter to open");
+        notify(saving ? "Enter to select this location" : "Enter to open");
     });
     files->on(ExEvent::Click, [this](ExBasic&, int32 index) {
         path->setValue(exJoinPath(directory, files->getItem(index)));
@@ -96,7 +99,7 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     cancel->setText("Cancel");
     cancel->on(ExEvent::Click, [this](ExBasic&, int32) { layer->reject(); });
     open = control<ExXmlButton>(panel, "open", Mint);
-    open->setText("Open");
+    open->setText(saving ? "Save" : "Open");
     open->setFg(Inset);
     open->on(ExEvent::Click, [this](ExBasic&, int32) { submit(); });
     layout(window->area.w, window->area.h);
@@ -109,12 +112,47 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     } else {
         browse(exDirName(initial), exBaseName(initial));
     }
-    if (layer->open(files, [this, onOpen = std::move(onOpen)](bool accepted) {
+    if (layer->open(saving ? static_cast<ExWidget*>(path) : files, [this, onOpen = std::move(onOpen)](bool accepted) {
             auto* dialog = std::exchange(layer, nullptr);
             if (dialog->getFlags(Ex_Destroyed)) return;
             const auto chosen = path->getText();
             dialog->destroy();
             if (accepted && onOpen) onOpen(chosen);
+        })) {
+        if (saving) path->selectAll();
+        return true;
+    }
+    std::exchange(layer, nullptr)->destroy();
+    return false;
+}
+
+bool WgtOpen::confirm(ExWindow* window, Confirm action, const std::string& description,
+                      std::function<void()> onAccept) {
+    if (!window || active()) return false;
+    layer = ExDialog::createBackdrop(window, 0x99080B0FU);
+    if (!layer) return false;
+    confirming = true;
+    panel = ExPanel::create(layer);
+    panel->setBg(Surface);
+    panel->setRadius(Ui::px(12));
+    title = control<ExLabel>(panel, "confirmTitle");
+    title->setText(action == Confirm::Discard ? "Discard unsaved changes?" : "Replace existing SVG?");
+    message = control<ExLabel>(panel, "confirmMessage");
+    message->setText(description);
+    message->setFg(Muted);
+    cancel = control<ExXmlButton>(panel, "cancel", Button);
+    cancel->setText("Cancel");
+    cancel->on(ExEvent::Click, [this](ExBasic&, int32) { layer->reject(); });
+    open = control<ExXmlButton>(panel, "confirm", 0xFFFF9898U);
+    open->setText(action == Confirm::Discard ? "Discard" : "Replace");
+    open->setFg(Inset);
+    open->on(ExEvent::Click, [this](ExBasic&, int32) { layer->accept(); });
+    layout(window->area.w, window->area.h);
+    if (layer->open(cancel, [this, onAccept = std::move(onAccept)](bool accepted) {
+            auto* dialog = std::exchange(layer, nullptr);
+            if (dialog->getFlags(Ex_Destroyed)) return;
+            dialog->destroy();
+            if (accepted) onAccept();
         })) return true;
     std::exchange(layer, nullptr)->destroy();
     return false;
@@ -124,17 +162,21 @@ void WgtOpen::layout(int width, int height) {
     if (!layer) return;
     layer->setArea(ExRect(0, 0, width, height));
     using Ui::px;
-    const int w = std::min(width - px(32), px(660));
-    const int h = std::min(height - px(32), px(510));
+    const int w = std::min(width - px(32), px(confirming ? 490 : 660));
+    const int h = std::min(height - px(32), px(confirming ? 144 : 510));
     panel->setGeometry((width - w) / 2, (height - h) / 2, w, h);
     title->setGeometry(px(18), px(12), w - px(36), px(28));
+    cancel->setGeometry(w - px(216), h - px(50), px(94), px(34));
+    open->setGeometry(w - px(112), h - px(50), px(94), px(34));
+    if (confirming) {
+        message->setGeometry(px(18), px(48), w - px(36), px(28));
+        return;
+    }
     up->setGeometry(px(18), px(50), px(60), px(34));
     path->setGeometry(px(86), px(50), w - px(104), px(34));
     files->setGeometry(px(18), px(96), w - px(36), std::max(px(32), h - px(182)));
     files->ensureVisible(files->getSelected());
     message->setGeometry(px(18), h - px(82), w - px(36), px(24));
-    cancel->setGeometry(w - px(216), h - px(50), px(94), px(34));
-    open->setGeometry(w - px(112), h - px(50), px(94), px(34));
 }
 
 void WgtOpen::notify(const char* text, bool error) {
@@ -160,6 +202,11 @@ void WgtOpen::browse(const std::string& folder, const std::string& selected) {
     up->setEnabled(directory != exDirName(directory));
     lastClick = {};
     files->populate(std::move(rows), selected);
+    if (saving) {
+        path->setValue(exJoinPath(directory, suggested));
+        notify("Choose a folder and enter an .svg filename.");
+        return;
+    }
     path->setValue(files->getSelected() < 0 ? directory : exJoinPath(directory, selected));
     notify(files->getItemCount() ? "Ctrl+L  Edit path     Alt+Up  Parent folder" : "No folders or SVG files.");
 }
@@ -175,6 +222,18 @@ void WgtOpen::submit() {
     if (fs::is_directory(file, ec)) {
         browse(target);
         layer->getWindow()->giveFocus(files);
+    } else if (saving) {
+        if (!svgName(target) || file.extension().u8string().size() != 4) {
+            notify("Use an .svg filename.", true);
+            return;
+        }
+        const auto parent = fs::canonical(file.parent_path(), ec);
+        if (ec || !fs::is_directory(parent, ec)) {
+            notify("Choose an existing destination folder.", true);
+            return;
+        }
+        path->setValue((parent / file.filename()).u8string());
+        layer->accept();
     } else if (fs::is_regular_file(file, ec) && svgName(target)) {
         path->setValue(target);
         layer->accept();
@@ -188,6 +247,14 @@ bool WgtOpen::key(ExMsg& msg) {
     auto* window = layer->getWindow();
     const auto* focus = window->getFocused();
     const uint32 vk = msg.wParam;
+    if (confirming) {
+        if (msg.message == WM_KEYDOWN) {
+            const bool shift = msg.lParam & Ex_KeyModShift;
+            if (shift) msg.flag |= Ex_PtrModShift;
+            if (!ExFocusScope(*layer).dispatchKey(msg)) layer->onKeyDown(msg, shift);
+        }
+        return true;
+    }
     if (msg.message == WM_CHAR) {
         if (focus == path && vk >= 0x20U && vk != 0x7fU) {
             const char32_t scalar = static_cast<char32_t>(vk);
@@ -217,5 +284,5 @@ bool WgtOpen::key(ExMsg& msg) {
 }
 
 void WgtOpen::wheel(int direction) {
-    if (active()) files->scrollTo(files->getScroll() + direction * 3 * files->getItemHeight());
+    if (active() && !confirming) files->scrollTo(files->getScroll() + direction * 3 * files->getItemHeight());
 }

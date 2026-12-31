@@ -7,8 +7,7 @@
 #define __drawing_h__
 
 #include "svgpath.h"
-
-namespace SvgXml { struct Node; }
+#include "svgxml.h"
 
 namespace Drawing {
 
@@ -20,6 +19,26 @@ struct Stop {
     double offset;
     std::string color;
     double opacity;
+};
+
+struct Matrix {
+    double xx = 1, yx = 0, xy = 0, yy = 1, x0 = 0, y0 = 0;
+
+    void append(const Matrix& m) {
+        *this = {xx * m.xx + xy * m.yx, yx * m.xx + yy * m.yx,
+                 xx * m.xy + xy * m.yy, yx * m.xy + yy * m.yy,
+                 xx * m.x0 + xy * m.y0 + x0, yx * m.x0 + yy * m.y0 + y0};
+    }
+    void translate(double x, double y) { append({1, 0, 0, 1, x, y}); }
+    void scale(double x, double y) { append({x, 0, 0, y, 0, 0}); }
+    Point apply(Point p) const { return {xx * p.x + xy * p.y + x0, yx * p.x + yy * p.y + y0}; }
+};
+
+struct Element {
+    std::string name;
+    SvgXml::Source source;
+    size_t parent = 0;
+    Matrix matrix; // Local coordinates to document pixels, including ancestors.
 };
 
 struct Shape {
@@ -40,14 +59,23 @@ struct Shape {
     double fontSize = 16;
     Anchor anchor = Anchor::Start;
     bool bold = false, italic = false;
+    // Text rotates clockwise about the unrotated bounding box center.
+    double rotation = 0, textScale = 1, opacity = 1;
+    size_t element = 0;
+    bool editablePath = false;
 };
 
 struct Document {
     double width = 0, height = 0;
     std::vector<Shape> shapes;
     bool partial = false; // A preview may omit unsupported elements or effects.
+    std::vector<Element> elements; // Source order, root at zero. Preview only.
+    Matrix viewport; // User units to document pixels, before the root transform.
 };
 
+void applyStyle(std::unordered_map<std::string, std::string>& attributes, const std::string& style);
+bool validColor(const std::string& text);
+bool hitTest(const Shape& shape, Point p, double zoom);
 bool parse(const std::string& svg, double width, double height, Document& drawing);
 bool parse(const SvgXml::Node& root, double width, double height, Document& drawing, bool strict);
 std::string officeDrawing(const Document& drawing);

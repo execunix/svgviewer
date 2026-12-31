@@ -48,6 +48,8 @@ bool WgtSvg::init(ExWidget* parent) {
 }
 
 void WgtSvg::show(Page* selected) {
+    stopDrag();
+    space = false;
     page = selected ? selected : &empty;
     if (page->autoFit) fit();
     else changed();
@@ -63,6 +65,16 @@ double WgtSvg::fitScale() const noexcept {
     if (!page->doc.valid()) return 1.;
     const int margin = std::min({36, area.w / 12, area.h / 12});
     return std::min((area.w - 2. * margin) / page->doc.width(), (area.h - 2. * margin) / page->doc.height());
+}
+
+Drawing::Point WgtSvg::origin() const {
+    return {std::round((area.w - page->doc.width() * scale()) / 2 + page->offsetX),
+            std::round((area.h - page->doc.height() * scale()) / 2 + page->offsetY)};
+}
+
+Drawing::Point WgtSvg::toDocument(ExPoint point) const {
+    const auto p = origin();
+    return {(point.x - area.x - p.x) / scale(), (point.y - area.y - p.y) / scale()};
 }
 
 void WgtSvg::changed() {
@@ -125,18 +137,33 @@ void WgtSvg::switchPaper() {
 uint32 WgtSvg::onInput(ExWidget*, ExCbInfo* info) {
     if (!info->exmsg) return Ex_Continue;
     auto* const window = getWindow();
-    const auto pt = info->exmsg->pt;
+    const auto& msg = *info->exmsg;
+    const auto pt = msg.pt;
     if (info->type == Ex_CbButPress) {
         window->giveFocus(this);
-        last = pt;
-        window->setCapture(this);
-    } else if (info->type == Ex_CbPtrMove && window->getCapture() == this) {
-        const bool wasFit = fitting();
-        pan(pt.x - last.x, pt.y - last.y);
-        last = pt;
-        if (wasFit && !fitting()) window->damage();
-    } else if (info->type == Ex_CbButRelease) {
-        window->setCapture(nullptr);
+        drag = {};
+        drag.start = drag.last = pt;
+        if (editing() && !space) beginEdit(msg);
+        else drag.action = Gesture::Pan;
+        if (drag.action != Gesture::Idle) window->setCapture(this);
+    } else if (drag.action != Gesture::Idle &&
+               (info->type == Ex_CbPtrMove || info->type == Ex_CbButRelease)) {
+        if ((msg.flag & Ex_PtrCancelled) || window->getCapture() != this) {
+            stopDrag();
+            return Ex_Continue;
+        }
+        if (drag.action == Gesture::Pan) {
+            const bool wasFit = fitting();
+            pan(pt.x - drag.last.x, pt.y - drag.last.y);
+            if (wasFit && !fitting()) window->damage();
+        } else {
+            if (std::abs(pt.x - drag.start.x) >= 3 || std::abs(pt.y - drag.start.y) >= 3)
+                drag.moved = true;
+            drag.to = toDocument(pt);
+            damage();
+        }
+        drag.last = pt;
+        if (info->type == Ex_CbButRelease) endEdit();
     }
     return Ex_Continue;
 }
@@ -157,8 +184,7 @@ bool WgtSvg::prepare(std::string& error) {
     exgl_paint(cr);
     if (page->doc.valid()) {
         const double w = page->doc.width() * page->zoomLevel, h = page->doc.height() * page->zoomLevel;
-        const double x = std::round((area.w - w) / 2 + page->offsetX);
-        const double y = std::round((area.h - h) / 2 + page->offsetY);
+        const auto [x, y] = origin();
         paintPaper(cr, background, x, y, w, h);
         exgl_translate(cr, x, y);
         exgl_scale(cr, page->zoomLevel, page->zoomLevel);
@@ -182,4 +208,10 @@ void WgtSvg::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* da
     Exgl gl(canvas, damage);
     exgl_set_source_surface(gl, image.get(), bounds.x, bounds.y);
     exgl_paint(gl);
+    if (editing()) {
+        exgl_rectangle(gl, bounds.x, bounds.y, bounds.w, bounds.h);
+        exgl_clip(gl);
+        exgl_translate(gl, bounds.x, bounds.y);
+        drawEdit(gl);
+    }
 }

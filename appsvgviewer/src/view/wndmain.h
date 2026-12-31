@@ -8,6 +8,7 @@
 
 #include "wgtsvg.h"
 #include "wgtopen.h"
+#include "wgtproperties.h"
 #include "lcdout.h"
 #include "wgttree.h"
 #include "wgttabs.h"
@@ -30,7 +31,10 @@ public:
 private:
     enum Action {
         OpenFile, Copy, Reload, Smaller, Larger, Original, Fit, Background, Sidebar,
-        FontSmaller, FontReset, FontLarger, Count
+        FontSmaller, FontReset, FontLarger, ToggleEdit,
+        Pick, Points, DrawRect, DrawOval, DrawLine, DrawLabel, DrawPath,
+        Undo, Redo, Duplicate, Remove, Group, Ungroup,
+        AlignLeft, AlignHCenter, AlignRight, AlignTop, AlignVCenter, AlignBottom, SaveSvg, Count
     };
     ExButton buttons[Count];
     ExWidget status;
@@ -42,7 +46,10 @@ private:
     bool resizeHover = false;
     WgtTabs tabs;
     WgtSvg svg;
+    WgtProperties properties;
     WgtOpen picker;
+    bool dirtyTab = false;
+    ExRect editStrip{0};
     LcdOut display;
     std::string error;
     std::string filename;
@@ -52,7 +59,18 @@ private:
     bool fatal = false;
 
     void selectTab(int index, bool reveal);
-    void closeTab(int index);
+    void closeTab(int index, bool discard = false);
+    void requestQuit();
+    void updateTabs();
+    void reload();
+    void saveAs();
+    void copy(bool shapesOnly);
+    void syncEditor();
+    void edited(bool refreshCanvas = true);
+    void editCommand(Action action);
+    bool editKey(ExMsg& msg);
+    int layoutEditor(int x, int top, int width, int height);
+    void drawEditIcon(exgl_t* cr, Action action);
     void command(Action action, bool shapesOnly = false);
     int treeWidth(int requested) const noexcept;
     void showResizeCursor(bool show);

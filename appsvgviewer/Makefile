@@ -29,6 +29,7 @@ test: all $(TESTS)
 	TMPDIR="$(OBJDIR)" $(OBJDIR)/files_test.bin
 	TMPDIR="$(OBJDIR)" $(OBJDIR)/svgdoc_test.bin
 	TMPDIR="$(OBJDIR)" $(OBJDIR)/drawing_test.bin
+	TMPDIR="$(OBJDIR)" $(OBJDIR)/editor_test.bin
 	TMPDIR="$(OBJDIR)" DISPLAY= $(OBJDIR)/view_test.bin
 	DISPLAY= $(TARGET) --snapshot "$(OBJDIR)/sample.png" res/Alpine.svg
 	test -s "$(OBJDIR)/sample.png"

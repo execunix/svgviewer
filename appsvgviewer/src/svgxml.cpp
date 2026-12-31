@@ -85,7 +85,10 @@ void decode(std::string& out, View text, bool attribute = false) {
 
 class Reader {
     View input;
+    const size_t size;
     size_t nodes = 0, attrs = 0;
+
+    size_t offset() const { return size - input.size(); }
 
     bool take(View token) {
         if (input.substr(0, token.size()) != token) return false;
@@ -176,25 +179,35 @@ class Reader {
     }
 
     void element(Node& node, int depth) {
+        node.index = nodes;
+        node.begin = offset();
         check(depth <= 128 && ++nodes <= 50000 && take("<"));
         const auto tag = name();
         const auto colon = tag.find(':');
         node.name = colon == View::npos ? tag : tag.substr(colon + 1);
         for (;;) {
             const bool separated = whitespace();
-            if (take("/>")) return;
+            if (take("/>")) {
+                node.openEnd = node.close = node.end = offset();
+                return;
+            }
             if (take(">")) break;
             check(separated && ++attrs <= 250000 && node.attributes.size() < 512);
             auto it = node.attributes.try_emplace(std::string(name()));
             check(it.second);
-            decode(it.first->second, assignment(), true);
+            const auto value = assignment();
+            node.ranges.push_back({it.first->first, offset() - 1 - value.size(), offset() - 1});
+            decode(it.first->second, value, true);
         }
+        node.openEnd = offset();
         for (;;) {
             check(!input.empty());
             if (take("</")) {
+                node.close = offset() - 2;
                 check(name() == tag);
                 whitespace();
                 check(take(">"));
+                node.end = offset();
                 return;
             }
             if (take("<![CDATA[")) {
@@ -215,7 +228,7 @@ class Reader {
     }
 
 public:
-    explicit Reader(View source) : input(source) {}
+    explicit Reader(View source) : input(source), size(source.size()) {}
 
     void read(Node& root, bool allowSvgDoctype) {
         validate(input);

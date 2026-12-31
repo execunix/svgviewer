@@ -4,7 +4,7 @@
  */
 
 #include "wndmain.h"
-#include "clipboard.h"
+#include "input.h"
 #include "res.h"
 #include <explat.h>
 #include <algorithm>
@@ -50,7 +50,11 @@ bool WndMain::start(bool interactive) {
 
     const char* const names[Count] = {
         "Open", "Copy", "Reload", "Zoom out", "Zoom in", "1:1", "Fit", "Background", "Explorer",
-        "Decrease UI font", "Reset UI font", "Increase UI font"
+        "Decrease UI font", "Reset UI font", "Increase UI font", "Edit",
+        "Select", "Edit nodes", "Rectangle", "Ellipse", "Line", "Text", "Curve",
+        "Undo", "Redo", "Duplicate", "Delete", "Group", "Ungroup",
+        "Align left", "Center horizontally", "Align right", "Align top", "Center vertically", "Align bottom",
+        "Save as SVG"
     };
     for (int i = 0; i < Count; ++i) {
         auto& button = buttons[i];
@@ -67,6 +71,10 @@ bool WndMain::start(bool interactive) {
     if (!tabs.init(this, [this](int i) { giveFocus(&svg); selectTab(i, true); },
                    [this](int i) { closeTab(i); })) return false;
     if (!svg.init(this) || status.init(this, "Status", nullptr)) return false;
+    if (properties.init(this)) return false;
+    svg.onEdited = [this] { edited(false); };
+    properties.onChanged = [this] { edited(); };
+    svg.onEditText = [this] { properties.editText(); };
     status.setOpaque(true);
     status.drawFunc = ExDrawFunc(this, &WndMain::onDrawStatus);
     layout(area);
@@ -106,17 +114,15 @@ bool WndMain::load(const std::string& file) {
 }
 
 void WndMain::selectTab(int index, bool reveal) {
+    properties.finish();
     error.clear();
     copied = false;
     active = index;
     svg.show(active < 0 ? nullptr : pages[active].get());
     const auto& doc = svg.document();
-    std::vector<std::string> paths;
-    for (const auto& page : pages) paths.push_back(page->doc.path());
-    tabs.setTabs(paths, active);
     if (reveal && doc.valid()) tree.reveal(doc.path());
-    filename = exBaseName(doc.path());
-    if (getHwnd() != None) setTitle(doc.valid() ? filename + " - SVG Viewer" : "SVG Viewer");
+    updateTabs();
+    syncEditor();
     char size[96];
     std::snprintf(size, sizeof(size), "%.6g \xc3\x97 %.6g px", doc.width(), doc.height());
     dimensions = doc.valid() ? size : "";
@@ -124,8 +130,17 @@ void WndMain::selectTab(int index, bool reveal) {
     damage();
 }
 
-void WndMain::closeTab(int index) {
+void WndMain::closeTab(int index, bool discard) {
     if (index < 0 || index >= tabCount()) return;
+    properties.finish();
+    if (!discard && pages[index]->editor.modified()) {
+        picker.confirm(this, WgtOpen::Confirm::Discard,
+                       "Close " + exBaseName(pages[index]->doc.path()) + "?",
+                       [this, index] { closeTab(index, true); });
+        return;
+    }
+    properties.bind(nullptr);
+    svg.show(nullptr);
     pages.erase(pages.begin() + index);
     selectTab(std::min(active - (index < active ? 1 : 0), tabCount() - 1), index == active);
 }
@@ -153,7 +168,8 @@ void WndMain::fail(const std::string& reason) {
 
 int WndMain::treeWidth(int requested) const noexcept {
     const int minimum = Ui::px(MinTree);
-    return std::clamp(requested, minimum, std::max(minimum, area.w - Ui::px(SplitterWidth) - MinView));
+    const int view = svg.editing() ? 300 + properties.preferredWidth() : MinView;
+    return std::clamp(requested, minimum, std::max(minimum, area.w - Ui::px(SplitterWidth) - view));
 }
 
 void WndMain::showResizeCursor(bool show) {
@@ -212,16 +228,18 @@ uint32 WndMain::onLayout(ExWidget*, ExCbInfo* info) {
     const int rowHeight = Ui::font() + 2 * Ui::BarPadding;
     const int top = rowHeight + 2 * Ui::BarPadding;
     // Show only the Open, Copy and Fit icons when space is limited.
-    const bool compact = w < px(800);
-    const int left = w >= px(976) ? 180 : compact ? 8 : 16;
+    const bool compact = w < px(844);
+    const int left = w >= px(1024) ? 180 : compact ? 8 : 16;
     const auto position = [&](Action action, int x, int width) {
         const int start = (x < 0 ? w : 0) + px(x);
         buttons[action].setArea(ExRect(start, Ui::BarPadding, px(x + width) - px(x), rowHeight));
     };
-    position(OpenFile, left, compact ? 42 : 94);
-    position(Copy, left + (compact ? 44 : 102), compact ? 42 : 88);
-    position(Reload, left + (compact ? 88 : 198), 36);
-    position(Sidebar, left + (compact ? 126 : 240), 36);
+    const bool narrow = w < px(584);
+    position(OpenFile, left, narrow ? 32 : compact ? 42 : 94);
+    position(Copy, left + (narrow ? 34 : compact ? 44 : 102), narrow ? 32 : compact ? 42 : 88);
+    position(Reload, left + (narrow ? 68 : compact ? 88 : 198), narrow ? 30 : 36);
+    position(Sidebar, left + (narrow ? 99 : compact ? 126 : 240), narrow ? 30 : 36);
+    position(ToggleEdit, left + (narrow ? 130 : compact ? 166 : 282), narrow ? 42 : compact ? 54 : 68);
     position(Smaller, compact ? -252 : -370, 34);
     position(Larger, compact ? -166 : -262, 34);
     position(Original, compact ? -128 : -210, compact ? 42 : 48);
@@ -229,8 +247,8 @@ uint32 WndMain::onLayout(ExWidget*, ExCbInfo* info) {
     position(Background, compact ? -44 : -60, compact ? 36 : 40);
 
     // Keep the font controls near the center during successive size changes.
-    const int step = px(compact ? 28 : 40);
-    const int minimum = buttons[Sidebar].area.right() + px(4);
+    const int step = px(narrow ? 26 : compact ? 28 : 34);
+    const int minimum = buttons[ToggleEdit].area.right() + px(4);
     const int maximum = buttons[Smaller].area.x - 3 * step - px(4);
     const int fontLeft = std::clamp((w - 3 * step) / 2, minimum, std::max(minimum, maximum));
     for (int i = 0; i < 3; ++i)
@@ -248,7 +266,10 @@ uint32 WndMain::onLayout(ExWidget*, ExCbInfo* info) {
     }
     const int content = std::max(1, w - sidebar);
     tabs.arrange(ExRect(sidebar, top, content, rowHeight));
-    svg.arrange(ExRect(sidebar, top + rowHeight, content, std::max(1, height - rowHeight)));
+    const int strip = layoutEditor(sidebar, top + rowHeight, content, height - rowHeight);
+    const int viewWidth = content - (svg.editing() ? properties.area.w : 0);
+    svg.arrange(ExRect(sidebar, top + rowHeight + strip, std::max(1, viewWidth),
+                       std::max(1, height - rowHeight - strip)));
     status.setArea(ExRect(0, h - rowHeight, w, rowHeight));
     picker.layout(w, h);
     info->subtype = Ex_LayoutDone;
@@ -256,6 +277,11 @@ uint32 WndMain::onLayout(ExWidget*, ExCbInfo* info) {
 }
 
 void WndMain::command(Action action, bool shapesOnly) {
+    if (svg.editing()) properties.finish();
+    if (action >= ToggleEdit) {
+        editCommand(action);
+        return;
+    }
     if (action == FontSmaller || action == FontReset || action == FontLarger) {
         const int level = action == FontReset ? Ui::DefaultLevel : Ui::level() + (action == FontLarger ? 1 : -1);
         if (Ui::setLevel(level)) {
@@ -277,9 +303,7 @@ void WndMain::command(Action action, bool shapesOnly) {
         }
         return;
     case Copy:
-        copied = copyVector(getHwnd(), svg.document(), error, &copiedObjects, shapesOnly);
-        buttons[Copy].damage();
-        status.damage();
+        copy(shapesOnly);
         return;
     case Sidebar:
         showResizeCursor(false);
@@ -288,11 +312,10 @@ void WndMain::command(Action action, bool shapesOnly) {
         layout(area);
         break;
     case Reload:
-        if (pages[active]->doc.load(svg.document().path(), error)) selectTab(active, false);
-        else {
-            std::fprintf(stderr, "svgviewer: %s\n", error.c_str());
-            status.damage();
-        }
+        if (pages[active]->editor.modified()) {
+            picker.confirm(this, WgtOpen::Confirm::Discard,
+                           "Reload " + exBaseName(svg.document().path()) + " from disk?", [this] { reload(); });
+        } else reload();
         return;
     case Smaller: svg.zoom(.8, center.x, center.y); break;
     case Larger: svg.zoom(1.25, center.x, center.y); break;
@@ -317,6 +340,7 @@ bool WndMain::key(ExMsg& msg) {
         case VK_OEM_MINUS: case VK_SUBTRACT: command(FontSmaller); return true;
         case VK_OEM_PLUS: case VK_ADD: command(FontLarger); return true;
         case '0': case VK_NUMPAD0: command(FontReset); return true;
+        case 'O': command(OpenFile); return true;
         case 'C': command(Copy, msg.lParam & Ex_KeyModShift); return true;
         case 'W': closeTab(active); return true;
         case 'B': command(Sidebar); return true;
@@ -329,6 +353,7 @@ bool WndMain::key(ExMsg& msg) {
         }
     }
     if (getFocused() == &tree && tree.key(msg)) return true;
+    if (editKey(msg)) return true;
     switch (msg.wParam) {
     case 'O': command(OpenFile); break;
     case VK_F5: case 'R': command(Reload); break;
@@ -350,7 +375,7 @@ bool WndMain::key(ExMsg& msg) {
             break;
         }
         [[fallthrough]];
-    case 'Q': ExQuitMainLoop(); break;
+    case 'Q': requestQuit(); break;
     default: return false;
     }
     return true;
@@ -366,7 +391,18 @@ uint32 WndMain::onFilter(ExWindow*, ExCbInfo* info) {
         return Ex_Break;
     }
 #endif
+    if (msg.message == WM_CLOSE) {
+        requestQuit();
+        return Ex_Break;
+    }
+    if ((msg.message == WM_KEYUP && msg.wParam == VK_SPACE) || msg.message == WM_KILLFOCUS)
+        svg.setSpace(false);
     if (picker.key(msg)) return Ex_Break;
+    if (!picker.active() && svg.editing()) {
+        if ((msg.message == WM_KEYDOWN || msg.message == WM_CHAR) && properties.key(msg)) return Ex_Break;
+        if ((msg.message == WM_LBUTTONDOWN || msg.message == WM_LBUTTONDBLCLK) &&
+            !properties.area.contain(msg.pt)) properties.finish();
+    }
     if (copied && (msg.message == WM_KEYDOWN || msg.message == WM_LBUTTONDOWN ||
                    msg.message == WM_MOUSEWHEEL)) {
         copied = false;
@@ -393,6 +429,8 @@ uint32 WndMain::onFilter(ExWindow*, ExCbInfo* info) {
             else tree.scroll(up ? -3 : 3);
         } else if (tabs.area.contain(msg.pt)) {
             tabs.scroll(up ? -1 : 1);
+        } else if (svg.editing() && properties.area.contain(msg.pt)) {
+            properties.wheel(up ? 1 : -1);
         } else if (svg.area.contain(msg.pt)) {
             svg.zoom(up ? 1.25 : .8, msg.pt.x, msg.pt.y);
             damage();

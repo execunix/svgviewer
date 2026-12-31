@@ -33,6 +33,12 @@
     <ClCompile Include="..\..\appsvgviewer\src\drawing.cpp">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\editor.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\svgsave.cpp">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\appsvgviewer\src\officedrawing.cpp">
       <Filter>Source</Filter>
     </ClCompile>
@@ -52,6 +58,15 @@
       <Filter>Source\view</Filter>
     </ClCompile>
     <ClCompile Include="..\..\appsvgviewer\src\view\wgtsvg.cpp">
+      <Filter>Source\view</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\view\wgtsvgedit.cpp">
+      <Filter>Source\view</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\view\wgtproperties.cpp">
+      <Filter>Source\view</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\appsvgviewer\src\view\wndedit.cpp">
       <Filter>Source\view</Filter>
     </ClCompile>
     <ClCompile Include="..\..\appsvgviewer\src\view\wgttabs.cpp">
@@ -92,6 +107,9 @@
     <ClInclude Include="..\..\appsvgviewer\src\drawing.h">
       <Filter>Source</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\editor.h">
+      <Filter>Source</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\appsvgviewer\src\svgpath.h">
       <Filter>Source</Filter>
     </ClInclude>
@@ -105,6 +123,9 @@
       <Filter>Source\view</Filter>
     </ClInclude>
     <ClInclude Include="..\..\appsvgviewer\src\view\wgtsvg.h">
+      <Filter>Source\view</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\view\wgtproperties.h">
       <Filter>Source\view</Filter>
     </ClInclude>
     <ClInclude Include="..\..\appsvgviewer\src\view\wgttabs.h">

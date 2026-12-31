@@ -259,7 +259,7 @@ bool copyVector(HWND owner, const SvgDoc& doc, std::string& error, bool* objects
         if (!xml.empty()) editable = std::make_shared<std::string>(std::move(xml));
     }
     if (shapesOnly && !editable) {
-        error = "Cannot convert this SVG to shapes. Use Ctrl+C for the original.";
+        error = "Cannot convert this SVG to shapes. Use Ctrl+C to copy SVG.";
         return false;
     }
     if (shapesOnly) data.reset();

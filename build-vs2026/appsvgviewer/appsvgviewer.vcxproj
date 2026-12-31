@@ -38,6 +38,8 @@
     <ClCompile Include="..\..\appsvgviewer\src\lcdout.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\res.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\drawing.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\editor.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\svgsave.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\officedrawing.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\svgpath.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\svgxml.cpp" />
@@ -45,6 +47,9 @@
     <ClCompile Include="..\..\appsvgviewer\src\svgdoc.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\view\wgtopen.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\view\wgtsvg.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\view\wgtsvgedit.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\view\wgtproperties.cpp" />
+    <ClCompile Include="..\..\appsvgviewer\src\view\wndedit.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\view\wgttabs.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\view\wgttree.cpp" />
     <ClCompile Include="..\..\appsvgviewer\src\view\wndmain.cpp" />
@@ -59,11 +64,13 @@
     <ClInclude Include="..\..\appsvgviewer\src\lcdout.h" />
     <ClInclude Include="..\..\appsvgviewer\src\res.h" />
     <ClInclude Include="..\..\appsvgviewer\src\drawing.h" />
+    <ClInclude Include="..\..\appsvgviewer\src\editor.h" />
     <ClInclude Include="..\..\appsvgviewer\src\svgpath.h" />
     <ClInclude Include="..\..\appsvgviewer\src\svgxml.h" />
     <ClInclude Include="..\..\appsvgviewer\src\svgdoc.h" />
     <ClInclude Include="..\..\appsvgviewer\src\view\wgtopen.h" />
     <ClInclude Include="..\..\appsvgviewer\src\view\wgtsvg.h" />
+    <ClInclude Include="..\..\appsvgviewer\src\view\wgtproperties.h" />
     <ClInclude Include="..\..\appsvgviewer\src\view\wgttabs.h" />
     <ClInclude Include="..\..\appsvgviewer\src\view\wgttree.h" />
     <ClInclude Include="..\..\appsvgviewer\src\view\wndmain.h" />

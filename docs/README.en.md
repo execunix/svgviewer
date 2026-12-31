@@ -1,6 +1,6 @@
 # svgviewer user guide
 
-[Repository setup and build](../README.en.md) · [SVG support](#svg-support-and-limitations) · [Copy shapes](#copy-an-svg-to-another-app) · [한국어](README.md)
+[Repository setup and build](../README.en.md) · [SVG support](#svg-support-and-limitations) · [Edit objects](#edit-objects) · [Copy shapes](#copy-an-svg-to-another-app) · [한국어](README.md)
 
 ## First launch
 
@@ -70,7 +70,7 @@ paths, and basic text. It also supports groups, transforms, linear and radial gr
 references within the document, and simple style rules based on element names, classes, or IDs.
 
 If the status bar shows **Some SVG features omitted**, the preview skipped elements or effects.
-You can still copy the original SVG.
+Saving or copying the entire SVG retains omitted elements.
 
 - Filters, masks, clipping paths, `<image>` elements, and complex CSS may be missing or look different.
   The viewer does not load images, fonts, or stylesheets from external files or the network.
@@ -78,19 +78,75 @@ You can still copy the original SVG.
   `res/font/`. Substituting these fonts can change the width and position of labels.
   Characters missing from these fonts may display incorrectly.
 
+## Edit objects
+
+Click **Edit** or press **E** in the active tab. The editing tools appear below the tabs
+and the **Properties** panel opens on the right. Hover over a tool for a status bar hint.
+Click **View** or press **E** again to return to the viewer with your changes intact.
+
+### Change a label and save a copy
+
+1. Launch from `appsvgviewer/`, press Ctrl+O and Ctrl+L, enter
+   `../../extk/extk-1.2/docs/refdoc/ko/api/img/ExButton.svg`, and press Enter.
+2. Click **Edit** and double-click **Confirm** inside the left button in the diagram.
+   Type `Approved` in the **Text** field and press Enter.
+3. In **Fill**, press Ctrl+A, type `#BD3291`, and press Enter.
+   To copy just this label to a slide, press Ctrl+Shift+C.
+4. Click **Save as** or press Ctrl+S. The suggested name is `ExButton-edited.svg`.
+   Choose a writable folder and press Enter. The current tab now points to the saved file.
+
+### Select and transform objects
+
+| Control | Action |
+| --- | --- |
+| V, click, drag from empty space | Use the selection tool to pick one object or enclose several objects completely in a rectangle. |
+| Shift+click, Ctrl+click | Toggle a whole object or group, or toggle individual objects inside a group. |
+| Double-click, Ctrl+A | Select a member inside a group or select everything. Double-clicking text focuses its input field. |
+| Drag an object, arrows, Shift+arrows | Move freely or by 1 or 10 document pixels. |
+| Eight square handles, circle handle | Resize the selection or rotate it about its center. |
+| Ctrl+D, Delete | Duplicate or delete the selection. |
+| Ctrl+G, Ctrl+Shift+G | Group objects with a common parent or ungroup selected groups. |
+| Six alignment buttons | Align selected objects to their left, horizontal center, right, top, vertical center, or bottom. |
+| Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z | Undo or redo in this tab. A drag counts as one step. |
+| Space+drag, wheel over the document | Pan or zoom around the pointer. |
+| Esc | Cancel field input or a drag, clear the selection, then return to viewing. |
+
+Press **M** for a rectangle, **O** for an ellipse, **L** for a line, or **P** for a cubic Bezier curve,
+then drag on the page. Press **T** and click to add text.
+Press **N** to edit nodes on lines, polylines, polygons, and paths, including Bezier control points.
+Editing path nodes writes absolute coordinates and converts arcs and quadratic curves to cubic Beziers.
+
+### Properties and saving
+
+- **Transform** accepts X and Y positions and W and H dimensions in pixels.
+  **Rotate by** adds an angle in degrees to the current orientation.
+- **Appearance** controls fill and stroke colors (`#RRGGBB` or `none`), line width, opacity (0–100%),
+  dashes, and round caps. **Mixed** indicates different values across the selection.
+- **Text** controls a single line of text, font family, size, bold, italic, and alignment.
+  The SVG stores the font family. The preview uses the bundled NanumGothic fonts.
+  Press Enter to apply a value or Tab to move to the next field. Scroll over the panel in a short window.
+- Each tab keeps its own selection and history. Undo keeps up to 100 steps, evicting the oldest entries
+  when their combined XML exceeds 64 MiB. An asterisk marks unsaved changes.
+  Choose **Cancel** when prompted on reload, close, or quit to continue editing.
+- Ctrl+S and Ctrl+Shift+S open Save As. SVGZ input is saved as uncompressed `.svg`.
+  Confirm before replacing an existing file. Files open in other tabs cannot be overwritten.
+- Edits update the affected portions of the source, preserving untouched comments and unsupported elements.
+  Transforming a `<use>` instance keeps its shared definition intact. Some operations are restricted,
+  including replacing the content of text with nested `<tspan>` runs and ungrouping objects with masks.
+
 ## Copy an SVG to another app
 
 To edit text or colors on a slide, press **Ctrl+Shift+C** to copy shapes only.
-Click **Copy** or press **Ctrl+C** to copy the original SVG loaded in the active tab.
+Click **Copy** or press **Ctrl+C** to copy the current SVG, including unsaved changes.
 The viewer also supplies editable shapes when conversion succeeds.
-For SVGZ files, it copies the decompressed SVG. The original SVG retains even elements
-that the viewer cannot display.
+In Edit mode, a selection limits the copy to those objects. Clear the selection or click **View** to copy
+the entire page. For SVGZ files, the viewer copies decompressed SVG data.
 Zoom, pan, and the viewer background have no effect on the copy.
 
 | Status after copying | Meaning and next step |
 | --- | --- |
 | **Copied shapes** | The clipboard contains an editable group. Press Ctrl+V on the slide to paste it. |
-| **Copied SVG only** | Standard copy supplied only the original SVG. It may paste as one picture. |
+| **Copied SVG only** | Standard copy supplied only the current SVG. It may paste as one picture. |
 | **Cannot convert this SVG to shapes** | Copying shapes only failed. The previous clipboard contents are intact. Press Ctrl+C to copy the current SVG. |
 
 ![Copied shapes in the status bar](img/copy.png)
@@ -112,8 +168,8 @@ Return to the viewer and copy again with Ctrl+Shift+C.
 
 | Platform | Shapes only | Additional formats with standard copy |
 | --- | --- | --- |
-| Windows | Office drawing group (GVML) for PowerPoint | Original SVG and a vector EMF when available |
-| Linux with X11 | LibreOffice drawing group | Original SVG and a file URI |
+| Windows | Office drawing group (GVML) for PowerPoint | Current SVG and a vector EMF when available |
+| Linux with X11 | LibreOffice drawing group | Current SVG and a file URI |
 
 The viewer converts rectangles, circles, ellipses, lines, straight lines with triangular arrowheads,
 polylines, polygons, paths, and simple text.
@@ -121,7 +177,7 @@ Fonts and gradients may look different. EMF approximates gradients and transpare
 
 Shape conversion accepts **up to 16 MiB of uncompressed SVG**.
 Even if a file opens, images, filters, masks, `<style>` blocks, or text containing `<tspan>`
-can prevent conversion. You can still press Ctrl+C to copy the original SVG.
+can prevent conversion. You can still press Ctrl+C to copy the current SVG.
 
 ## Work with multiple tabs
 
@@ -199,7 +255,7 @@ In a narrow window, the **Open**, **Copy**, and **Fit** buttons show only their 
 
 Scroll the wheel over the document to zoom in or out around the pointer.
 In the example below, scrolling up two steps increased the zoom level from 100% to 156%.
-Drag the document to center the area you want to see.
+Drag the document in View mode or use Space+drag in Edit mode to center the area you want to see.
 
 ![The mountains and lake in Alpine.svg at 156% zoom](img/zoom.png)
 
@@ -208,7 +264,7 @@ Drag the document to center the area you want to see.
 | +, - | Zoom in or out around the center of the document area. |
 | Fit, F, or 0 | Fit the entire document in the view and adjust the zoom level as the window resizes. |
 | 1:1 or 1 | Show the document at actual size. |
-| Arrow keys | Pan when the document has focus. |
+| Arrow keys | Pan when the document has focus. In Edit mode, arrows move selected objects first. |
 | B | Cycle through white, checkerboard, and dark backgrounds. |
 | R or F5 with the document focused | Reload the file in the active tab. |
 

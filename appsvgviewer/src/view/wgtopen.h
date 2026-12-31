@@ -19,7 +19,9 @@ public:
     WgtOpen& operator=(const WgtOpen&) = delete;
 
     bool show(ExWindow* window, const std::string& currentPath,
-              std::function<void(const std::string&)> onOpen);
+              std::function<void(const std::string&)> onOpen, bool saveAs = false);
+    enum class Confirm { Discard, Replace };
+    bool confirm(ExWindow* window, Confirm action, const std::string& description, std::function<void()> onAccept);
     void layout(int width, int height);
     bool active() const noexcept { return layer != nullptr; }
     bool key(ExMsg& msg);
@@ -36,7 +38,8 @@ private:
     ExLabel* message = nullptr;
     ExXmlButton* cancel = nullptr;
     ExXmlButton* open = nullptr;
-    std::string directory;
+    bool saving = false, confirming = false;
+    std::string directory, suggested;
     std::chrono::steady_clock::time_point lastClick{};
 
     void browse(const std::string& folder, const std::string& selected = {});

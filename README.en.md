@@ -2,7 +2,8 @@
 
 [한국어](README.md) · [User guide](docs/README.en.md) · [Windows builds](#build-and-run-on-windows) · [Troubleshooting](#troubleshoot-visual-studio)
 
-svgviewer is an EXTK app for browsing SVG and SVGZ files in tabs on Linux with X11 and on Windows.
+svgviewer is an EXTK app for browsing and editing SVG and SVGZ files in tabs on Linux with X11 and on Windows.
+Use **Edit** or **E** to [edit objects](docs/README.en.md#edit-objects) and Ctrl+S to save an SVG copy.
 The explorer on the left starts at `/` on Linux and **This PC** on Windows.
 It expands and selects the working directory where you launched the app.
 Scrolling the wheel over the tab bar moves the tabs horizontally while keeping the active document
@@ -175,7 +176,7 @@ pacman -S --needed make mingw-w64-ucrt-x86_64-{gcc,pkgconf,icu}
 From `svgviewer/`, build with the [Windows build rules](appsvgviewer/win32.mk).
 The build compiles FreeType, libpng, and zlib from the EXTK checkout into
 `libexgl-support.a` and links them statically.
-`make -j4 win32 test` tests SVG handling and shape conversion, then saves the sample view
+`make -j4 win32 test` tests SVG handling, editing, and shape conversion, then saves the sample view
 to `out/dbg/appsvgviewer_win32_x64/sample.png`.
 
 ```sh
@@ -195,7 +196,7 @@ When you expand a folder, the explorer reads its subfolders, SVG files, and SVGZ
 From left to right, the three buttons at the top of the explorer go to the launch directory,
 refresh the tree, and collapse all folders.
 Selecting an open file switches to its existing tab.
-Each tab remembers its zoom level and position in the document.
+Each tab remembers its zoom, position, editing mode, and undo history.
 
 At every UI font size, the file tree leaves one pixel above and below each label.
 The toolbar leaves four pixels above and below each button. The buttons, tab bar,
@@ -211,17 +212,24 @@ and status bar also leave four pixels above and below their text and icons.
 | Tab bar | Ctrl+Tab, Ctrl+Shift+Tab | Select the next or previous tab |
 | Tab bar | ×, Ctrl+W | Close a specific tab or the active tab |
 | Toolbar | A−, current size, A+ | Choose a UI font size of 9, 11, 13, 15, or 17 pixels or reset it to the default of 13 pixels |
-| Document | Copy or Ctrl+C | Copy the SVG and, when supported, editable shapes |
+| Toolbar | Edit or View, E | Toggle edit mode in the active tab |
+| Edit | V, N, M, O, L, T, P | Select, edit nodes, or add rectangles, ellipses, lines, text, and Bezier curves |
+| Edit | Shift+click, Ctrl+click | Toggle groups or individual objects inside groups |
+| Edit | Drag, arrows, Shift+arrows | Move the selection freely or by 1 or 10 pixels |
+| Edit | Ctrl+D, Delete, Ctrl+G, Ctrl+Shift+G | Duplicate, delete, group, or ungroup |
+| Edit | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z | Undo or redo |
+| Document | Ctrl+S, Ctrl+Shift+S | Save the current tab as an SVG file |
+| Document | Copy or Ctrl+C | Copy the current SVG or edit selection with editable shapes when supported |
 | Document | Ctrl+Shift+C | Copy editable shapes only |
 | Document | Wheel, +, - | Zoom around the pointer or the center of the view |
-| Document | Drag, arrow keys | Pan the document |
+| Document | Drag or use arrows in View, Space+drag in Edit | Pan the document |
 | Document | F or 0, 1 | Fit the document to the view or show it at actual size |
 | Document | R, B | Reload the file or cycle through white, checkerboard, and dark backgrounds |
 | File picker | Ctrl+O, Ctrl+L, Enter | Open the picker, enter a path, or open the file |
-| Main window | Q, Esc | Quit. Esc dismisses an open dialog or error first. |
+| Main window | Q, Esc | Q quits. Esc dismisses dialogs or errors and exits editing before it quits from View. |
 
 **Copied shapes** means the clipboard contains editable objects.
-**Copied SVG only** means the clipboard contains just the original SVG.
+**Copied SVG only** means the clipboard contains just the current SVG.
 See the [slide example and supported elements](docs/README.en.md#copy-an-svg-to-another-app).
 
 ## VS Code
@@ -237,7 +245,7 @@ The [debug configuration](.vscode/launch.json) uses `appsvgviewer/` as the worki
 ## Tests and screenshots
 
 Run these commands from `svgviewer/` on Linux.
-The tests check the file tree, SVG handling, shape conversion, tabs, and user input.
+The tests check the file tree, SVG handling, object editing and saving, shape conversion, tabs, and user input.
 `--snapshot` saves the screen, including the explorer and tabs, as a PNG without an X server.
 With `CONF_X11=n`, tests and screenshots use an in-memory canvas.
 

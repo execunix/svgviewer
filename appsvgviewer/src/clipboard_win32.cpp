@@ -146,8 +146,22 @@ bool drawMetafile(HDC dc, const Drawing::Document& doc) {
         IntersectClipRect(dc, 0, 0, unit(doc.width), unit(doc.height)) == ERROR ||
         !SetBkMode(dc, TRANSPARENT) || !SetPolyFillMode(dc, WINDING) ||
         !SelectObject(dc, GetStockObject(NULL_PEN)) || !SelectObject(dc, GetStockObject(NULL_BRUSH))) return false;
-    for (const auto& shape : doc.shapes)
+    for (const auto& shape : doc.shapes) {
+        const bool transform = shape.kind == Drawing::Kind::Text && (shape.rotation || shape.textScale != 1);
+        if (transform) {
+            const double a = shape.rotation * std::acos(-1.) / 180.;
+            const double c = std::cos(a), s = std::sin(a), k = shape.textScale;
+            const double cx = unit(shape.x + shape.w / 2), cy = unit(shape.y + shape.h / 2);
+            const double anchor = unit(shape.x + shape.w * (shape.anchor == Drawing::Anchor::Middle ? .5 :
+                                                           shape.anchor == Drawing::Anchor::End ? 1. : 0.));
+            const double x = (1 - k) * anchor - cx;
+            const XFORM matrix{float(c * k), float(s * k), float(-s), float(c),
+                               float(cx + c * x + s * cy), float(cy + s * x - c * cy)};
+            if (!ModifyWorldTransform(dc, &matrix, MWT_LEFTMULTIPLY)) return false;
+        }
         if (!drawShape(dc, shape)) return false;
+        if (transform && !SetWorldTransform(dc, &scale)) return false;
+    }
     return true;
 }
 
@@ -186,7 +200,7 @@ bool copyVector(HWND owner, const SvgDoc& doc, std::string& error, bool* objects
     const UINT gvml = RegisterClipboardFormatW(L"Art::GVML ClipFormat");
     auto native = clipboardBlock(supported ? Drawing::officeDrawing(drawing) : std::string{});
     if (shapesOnly && !(gvml && native)) {
-        error = "Cannot convert this SVG to shapes. Use Ctrl+C for the original.";
+        error = "Cannot convert this SVG to shapes. Use Ctrl+C to copy SVG.";
         return false;
     }
     UINT mime = 0, svg = 0;

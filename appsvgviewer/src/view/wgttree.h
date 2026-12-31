@@ -15,6 +15,7 @@ public:
     bool init(ExWindow* window, std::function<void(const std::string&)> open);
     void arrange(const ExRect& rect);
     void reveal(const std::string& file);
+    void refresh();
     bool key(const ExMsg& message);
     void scroll(int rows);
     void scrollHorizontal(int direction);
@@ -41,7 +42,6 @@ private:
     void select(int index);
     void activate(int index);
     void goToWorkingDirectory();
-    void refresh();
     uint32 onInput(ExWidget* widget, ExCbInfo* info);
     void onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* damage);
 };

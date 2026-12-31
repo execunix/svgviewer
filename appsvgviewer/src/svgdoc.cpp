@@ -128,7 +128,12 @@ bool pageSize(const SvgXml::Node& root, double& w, double& h) {
 
 bool SvgDoc::load(const std::string& path, std::string& error) {
     std::string xml;
-    if (!readSource(path, xml, error)) return false;
+    if (!readSource(path, xml, error) || !setXml(std::move(xml), error)) return false;
+    filename = path;
+    return true;
+}
+
+bool SvgDoc::setXml(std::string xml, std::string& error) {
     SvgXml::Node root;
     if (!SvgXml::parse(xml, root, true) || root.name != "svg") {
         error = "Invalid SVG or unsupported XML.";
@@ -144,7 +149,6 @@ bool SvgDoc::load(const std::string& path, std::string& error) {
         error = "Cannot interpret this SVG document.";
         return false;
     }
-    filename = path;
     source.swap(xml);
     page = std::move(next);
     error.clear();

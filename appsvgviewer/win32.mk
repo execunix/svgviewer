@@ -44,6 +44,7 @@ $(GUI_TARGETS): $(TOOLKIT) $(CORE)
 test: all $(TESTS)
 	cd "$(OBJDIR)" && $(RUNNER) ./svgdoc_test.exe
 	cd "$(OBJDIR)" && $(RUNNER) ./drawing_test.exe ../res/Alpine.svg
+	cd "$(OBJDIR)" && $(RUNNER) ./editor_test.exe
 	$(RM) "$(OBJDIR)/sample.png"
 	cd "$(OBJDIR)" && $(RUNNER) "../$(notdir $(TARGET))" --snapshot sample.png
 	test -s "$(OBJDIR)/sample.png"

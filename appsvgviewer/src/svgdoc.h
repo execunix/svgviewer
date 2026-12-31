@@ -14,6 +14,10 @@ class SvgDoc {
 public:
     // A failed open or reload leaves the previous document intact.
     bool load(const std::string& path, std::string& error);
+    bool saveAs(const std::string& path, std::string& error);
+    bool setXml(std::string xml, std::string& error);
+    const std::string& xml() const noexcept { return source; }
+    const Drawing::Document& drawing() const noexcept { return page; }
     // Return the source of the open page even after the file changes on disk.
     bool svgData(std::string& data, std::string& error) const;
     bool valid() const noexcept { return !source.empty(); }
@@ -26,6 +30,7 @@ public:
     bool render(exgl_t* cr, std::string& error) const;
 
 private:
+    friend class SvgEditor;
     Drawing::Document page;
     std::string filename, source;
 };
