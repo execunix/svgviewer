@@ -12,7 +12,7 @@ ifeq ($(wildcard $(TOPDIR)/mkcore/config.mk),)
 $(error EXTK not found. Set EXTK_DIR to the extk-1.2 directory or see README.md)
 endif
 OUTDIR ?= ../out/$(if $(filter y,$(RELEASE_BUILD)),rel,dbg)
-override CONF_IMAGE_JPEG := n
+override CONF_IMM_JPEG := n
 include $(TOPDIR)/mkcore/config.mk
 include $(TOPDIR)/libex2/exgl.mk
 
@@ -20,7 +20,8 @@ include $(TOPDIR)/libex2/exgl.mk
 FONT := $(TOPDIR)/appdemo/res/font/NanumGothic.ttf
 include resources.mk
 
-OBJDIR := $(OUTDIR)/appsvgviewer$(CONF)$(MACH)
+CONF_CAIRO ?= n
+OBJDIR := $(OUTDIR)/appsvgviewer$(CONF)$(MACH)$(if $(filter y,$(CONF_CAIRO)),_cairo)
 BINEXT := $(if $(filter _win32,$(CONF)),exe,bin)
 TARGET := $(OBJDIR)_a.$(BINEXT)
 CORE := $(OUTDIR)/libex2$(CONF)$(MACH).a
@@ -28,17 +29,34 @@ STRIP ?= $(CCPREFIX)strip
 
 include support.mk
 
-APPSRCS := $(sort $(wildcard src/*.cpp src/view/*.cpp))
-APPOBJS := $(addprefix $(OBJDIR)/,$(APPSRCS:.cpp=.o))
+INCS := $(EXUX_INCS)
+ifeq ($(CONF_CAIRO),y)
+include $(TOPDIR)/mkcore/cairo.mk
+PKG_CONFIG ?= pkg-config
+ifneq ($(MAKECMDGOALS),clean)
+CAIRO_LIBS := $(shell $(PKG_CONFIG) --libs cairo-ft)
+ifeq ($(strip $(CAIRO_LIBS)),)
+$(error Install the Cairo development package with cairo-ft support)
+endif
+INCS += -I$(TOPDIR)/appcommon $(shell $(PKG_CONFIG) --cflags cairo-ft)
+endif
+else ifneq ($(CONF_CAIRO),n)
+$(error CONF_CAIRO must be y or n)
+endif
+INCS += -Isrc $(SUPPORT_INCS)
+
+# cairo.mk supplies the optional adapter from EXTK's appcommon directory.
+APPSRCS := $(filter-out src/appgl.cpp,$(sort $(wildcard src/*.cpp src/view/*.cpp)))
+APPOBJS := $(addprefix $(OBJDIR)/,$(APPSRCS:.cpp=.o)) $(CAIRO_OBJ)
 COMMON_OBJS := $(filter-out $(OBJDIR)/src/appsvgviewer.o,$(APPOBJS))
 TEST_NAMES += svgdoc_test drawing_test editor_test
 TESTS := $(addprefix $(OBJDIR)/,$(addsuffix .$(BINEXT),$(TEST_NAMES)))
 CXXSRCS := $(APPSRCS) $(addprefix tests/,$(addsuffix .cpp,$(TEST_NAMES)))
 GUI_TARGETS := $(TARGET) $(TESTS)
-GUI_LIBS = $(TOOLKIT) $(CORE) $(SUPPORT) $(LIBS) $(LDLIBS)
+# Resolve AppGl and EXGL against Cairo's FreeType before the bundled fallback.
+GUI_LIBS = $(TOOLKIT) $(CORE) $(CAIRO_LIBS) $(SUPPORT) $(LIBS) $(LDLIBS)
 
 DFLAG += -Wall $(if $(filter y,$(RELEASE_BUILD)),-O2 -D_FORTIFY_SOURCE=2,-O0 -g -D_DEBUG -DDPRINT)
-INCS := $(EXUX_INCS) -Isrc $(SUPPORT_INCS)
 CXXFLAGS += $(DFLAG) $(INCS) $(CPPFLAGS) -std=c++17
 
 .PHONY: all clean release test

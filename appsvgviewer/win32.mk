@@ -31,7 +31,7 @@ GUI_FLAGS := -mwindows
 # Supply local codec headers instead of probing MSYS2 for libpng.
 $(CORE): force-libex2
 	$(MAKE) -C $(TOPDIR)/libex2/target-ar all CONF=_win32 OUTDIR="$(OUTDIR)" \
-	    CONF_IMAGE_JPEG=$(CONF_IMAGE_JPEG) WIN_PKGS= INCS="$(EXTK_INCS) $(CODEC_INCS)"
+	    CONF_IMM_JPEG=$(CONF_IMM_JPEG) WIN_PKGS= INCS="$(EXTK_INCS) $(CODEC_INCS)"
 
 $(TOOLKIT): $(EXUX_OBJS) win32.mk
 	$(RM) $@.tmp

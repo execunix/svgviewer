@@ -10,6 +10,7 @@
 #include <chrono>
 #include <functional>
 #include <string>
+#include <string_view>
 
 class WgtOpen {
 public:
@@ -18,10 +19,10 @@ public:
     WgtOpen(const WgtOpen&) = delete;
     WgtOpen& operator=(const WgtOpen&) = delete;
 
-    bool show(ExWindow* window, const std::string& currentPath,
+    bool show(ExWindow* window, std::string_view currentPath,
               std::function<void(const std::string&)> onOpen, bool saveAs = false);
     enum class Confirm { Discard, Replace };
-    bool confirm(ExWindow* window, Confirm action, const std::string& description, std::function<void()> onAccept);
+    bool confirm(ExWindow* window, Confirm action, std::string_view description, std::function<void()> onAccept);
     void layout(int width, int height);
     bool active() const noexcept { return layer != nullptr; }
     bool key(ExMsg& msg);
@@ -42,9 +43,9 @@ private:
     std::string directory, suggested;
     std::chrono::steady_clock::time_point lastClick{};
 
-    void browse(const std::string& folder, const std::string& selected = {});
+    void browse(const std::string& folder, std::string_view selected = {});
     void submit();
-    void notify(const char* text, bool error = false);
+    void notify(std::string_view text, bool error = false);
 };
 
 #endif//__wgtopen_h__

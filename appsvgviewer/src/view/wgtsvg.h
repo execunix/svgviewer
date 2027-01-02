@@ -8,7 +8,7 @@
 
 #include <extk2.h>
 #include <functional>
-#include <memory>
+#include "draw.h"
 #include "editor.h"
 #include "svgdoc.h"
 
@@ -52,7 +52,7 @@ public:
 private:
     Page empty;
     Page* page = &empty;
-    std::unique_ptr<exgl_surface_t, decltype(&exgl_surface_destroy)> image{nullptr, exgl_surface_destroy};
+    ExCanvas viewport;
     Paper background = Paper::White;
     bool dirty = true;
     bool space = false;
@@ -76,7 +76,7 @@ private:
     void stopDrag();
     void beginEdit(const ExMsg& msg);
     void endEdit();
-    void drawEdit(exgl_t* cr) const;
+    void drawEdit(Ui::Context& gc) const;
     EditBox previewBox() const;
     double rotation() const;
     const Drawing::Shape* nodeShape() const;

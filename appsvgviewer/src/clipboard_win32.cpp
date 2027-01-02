@@ -10,11 +10,12 @@
 #include <exiconv.h>
 
 #include <algorithm>
+#include <charconv>
 #include <climits>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string_view>
 #include <type_traits>
 
 namespace {
@@ -22,7 +23,7 @@ namespace {
 using Block = std::unique_ptr<std::remove_pointer_t<HGLOBAL>, decltype(&GlobalFree)>;
 using Picture = std::unique_ptr<std::remove_pointer_t<HENHMETAFILE>, decltype(&DeleteEnhMetaFile)>;
 
-Block clipboardBlock(const std::string& data) {
+Block clipboardBlock(std::string_view data) {
     if (data.empty()) return Block(nullptr, &GlobalFree);
     Block memory(GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, data.size()), &GlobalFree);
     if (!memory) return memory;
@@ -50,9 +51,10 @@ int unit(double value) {
     return std::lround(std::clamp(4. * value, double(INT_MIN), double(INT_MAX)));
 }
 
-COLORREF color(const std::string& rgb, double opacity) {
+COLORREF color(std::string_view rgb, double opacity) {
     // Plain GDI brushes approximate transparency against white.
-    const auto value = std::strtoul(rgb.c_str(), nullptr, 16);
+    unsigned value = 0;
+    if (!rgb.empty()) std::from_chars(rgb.data(), rgb.data() + rgb.size(), value, 16);
     const auto channel = [&](int shift) {
         return std::lround(255. - (255. - ((value >> shift) & 255)) * opacity);
     };

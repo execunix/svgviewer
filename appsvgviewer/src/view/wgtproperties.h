@@ -9,6 +9,7 @@
 #include <extk2.h>
 #include <functional>
 #include <string>
+#include <string_view>
 
 class ExCheckBox;
 class ExTabBar;
@@ -40,7 +41,7 @@ private:
     std::string description;
     Field invalid = FieldCount;
 
-    bool apply(Field field, const std::string& value);
+    bool apply(Field field, std::string_view value);
     void changed();
     void layoutControls();
     uint32 onFocus(ExWidget* widget, ExCbInfo* info);

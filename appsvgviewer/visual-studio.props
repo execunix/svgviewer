@@ -5,12 +5,14 @@
     <ViewerDir>$(MSBuildThisFileDirectory)</ViewerDir>
     <ExtkRoot>$(ViewerDir)..\..\extk\extk-1.2</ExtkRoot>
     <ExtkBuild>$(ExtkRoot)\build-vs$(ViewerVsYear)</ExtkBuild>
+    <CONF_CAIRO Condition="'$(CONF_CAIRO)'==''">n</CONF_CAIRO>
     <OutDir>$(MSBuildProjectDirectory)\$(Platform)\$(Configuration)\</OutDir>
+    <OutDir Condition="'$(CONF_CAIRO)'=='y'">$(OutDir)cairo\</OutDir>
     <IntDir>$(OutDir)obj\</IntDir>
     <LocalDebuggerWorkingDirectory>$(ViewerDir)</LocalDebuggerWorkingDirectory>
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
   </PropertyGroup>
-  <Import Project="$(ExtkRoot)\mkcore\extk-text.props" />
+  <Import Project="$(ExtkRoot)\mkcore\msvc\extk-text.props" />
 
   <ItemDefinitionGroup>
     <ClCompile>
@@ -25,8 +27,22 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>$(MSBuildProjectDirectory)\..\libexux\$(Platform)\$(Configuration);$(ExtkBuild)\extk\$(Platform)\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(ExtkBuild)\extk\$(Platform)\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>libexux.lib;libex2.lib;libjpeg.lib;libpng.lib;libz.lib;libft.lib;dwmapi.lib;imm32.lib;ws2_32.lib;gdi32.lib;user32.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(CONF_CAIRO)'=='n'">
+    <ClCompile>
+      <PreprocessorDefinitions>CONF_CAIRO=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(CONF_CAIRO)'=='y'">
+    <ClCompile>
+      <PreprocessorDefinitions>CONF_CAIRO=1;CAIRO_WIN32_STATIC_BUILD;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ExtkRoot)\appcommon;$(ExtkBuild)\extk\include\cairo;$(ExtkBuild)\extk\include\freetype2;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>libcairo.lib;libpixman.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
@@ -44,6 +60,9 @@
     </ClCompile>
   </ItemDefinitionGroup>
 
+  <Target Name="CheckCairoOption" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(CONF_CAIRO)'!='y' and '$(CONF_CAIRO)'!='n'" Text="CONF_CAIRO must be y or n." />
+  </Target>
   <Target Name="CopyViewerResources" AfterTargets="Build">
     <Copy SourceFiles="$(ViewerDir)res\Alpine.svg" DestinationFolder="$(OutDir)res" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ExtkRoot)\appdemo\res\font\NanumGothic.ttf" DestinationFolder="$(OutDir)res\font" SkipUnchangedFiles="true" />

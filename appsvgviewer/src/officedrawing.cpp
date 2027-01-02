@@ -74,10 +74,14 @@ public:
 constexpr auto Main = "http://schemas.openxmlformats.org/drawingml/2006/main";
 constexpr auto Canvas = "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas";
 
-std::string relationship(const std::string& type, const std::string& target) {
-    return "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
-           "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
-           + type + "\" Target=\"" + target + "\"/></Relationships>";
+std::string relationship(std::string_view type, std::string_view target) {
+    std::string xml = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                      "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+    xml += type;
+    xml += "\" Target=\"";
+    xml += target;
+    xml += "\"/></Relationships>";
+    return xml;
 }
 
 // Supply a complete theme for Office. Shapes carry explicit colors and fonts.
@@ -95,8 +99,8 @@ std::string theme() {
         out << "<a:" << tag << "><a:latin typeface=\"Arial\"/><a:ea typeface=\"Malgun Gothic\"/>"
                "<a:cs typeface=\"Arial\"/></a:" << tag << ">";
     out << "</a:fontScheme><a:fmtScheme name=\"SVG\">";
-    const std::string paint = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>";
-    for (const std::string tag : {"fillStyleLst", "lnStyleLst", "effectStyleLst", "bgFillStyleLst"}) {
+    constexpr std::string_view paint = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>";
+    for (std::string_view tag : {"fillStyleLst", "lnStyleLst", "effectStyleLst", "bgFillStyleLst"}) {
         out << "<a:" << tag << ">";
         for (int j = 0; j < 3; ++j) {
             if (tag == "lnStyleLst") out << "<a:ln>" << paint << "</a:ln>";
@@ -115,13 +119,13 @@ class Writer {
 
     long long emu(double n) const { return std::llround(n * scale); }
 
-    void color(const std::string& rgb, double opacity) {
+    void color(std::string_view rgb, double opacity) {
         xml << "<a:srgbClr val=\"" << rgb << "\">";
         if (opacity < 1) xml << "<a:alpha val=\"" << std::lround(opacity * 100000) << "\"/>";
         xml << "</a:srgbClr>";
     }
 
-    void solid(const std::string& rgb, double opacity) {
+    void solid(std::string_view rgb, double opacity) {
         if (rgb.empty()) {
             xml << "<a:noFill/>";
             return;

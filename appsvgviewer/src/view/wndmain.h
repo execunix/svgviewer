@@ -70,7 +70,6 @@ private:
     void editCommand(Action action);
     bool editKey(ExMsg& msg);
     int layoutEditor(int x, int top, int width, int height);
-    void drawEditIcon(exgl_t* cr, Action action);
     void command(Action action, bool shapesOnly = false);
     int treeWidth(int requested) const noexcept;
     void showResizeCursor(bool show);

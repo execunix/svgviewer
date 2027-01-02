@@ -41,6 +41,7 @@ std::string number(double n) {
 }
 
 double numeric(View s) {
+    check(!s.empty(), "Enter a finite number.");
     double n;
     const auto result = std::from_chars(s.data(), s.data() + s.size(), n);
     check(result.ec == std::errc{} && result.ptr == s.data() + s.size() && std::isfinite(n),
@@ -148,8 +149,7 @@ struct Patch {
 
     void remove(const Element& e) { replace(e.source.begin, e.source.end, {}); }
 
-    void set(const Element& e, const std::string& key, const std::string& text, bool presentation = false) {
-        const auto escaped = Drawing::escape(text);
+    void set(const Element& e, View key, View text, bool presentation = false) {
         if (presentation) {
             const auto* style = attribute(e, "style");
             const auto body = value(xml, e, "style");
@@ -165,20 +165,29 @@ struct Patch {
                 i = stop + 1;
             }
             if (begin != View::npos) {
-                replace(style->begin + begin, style->begin + end, escaped);
+                replace(style->begin + begin, style->begin + end, Drawing::escape(text));
                 return;
             }
             if (css || (key.find("font-") == 0 && body.find("font:") != View::npos)) {
-                if (style) replace(style->end, style->end, ";" + key + ":" + escaped);
-                else set(e, "style", key + ":" + text);
+                std::string declaration = style ? ";" : "";
+                declaration += key;
+                declaration += ':';
+                declaration += text;
+                if (style) replace(style->end, style->end, Drawing::escape(declaration));
+                else set(e, "style", declaration);
                 return;
             }
         }
         if (const auto* a = attribute(e, key)) {
-            replace(a->begin, a->end, escaped);
+            replace(a->begin, a->end, Drawing::escape(text));
         } else {
             const size_t end = e.source.openEnd - (e.source.end == e.source.openEnd ? 2 : 1);
-            replace(end, end, " " + key + "=\"" + escaped + "\"");
+            std::string attr = " ";
+            attr += key;
+            attr += "=\"";
+            attr += Drawing::escape(text);
+            attr += '"';
+            replace(end, end, std::move(attr));
         }
     }
 
@@ -302,11 +311,11 @@ bool SvgEditor::modified() const { return revision != saved; }
 void SvgEditor::markSaved() { saved = revision; }
 
 template<class F> bool SvgEditor::edit(F operation) {
-    message.clear();
     try {
         check(doc.valid(), "Open an SVG to edit.");
         Patch patch(doc, roots);
         operation(patch);
+        message.clear(); // The operation may borrow the previous error text.
         Ids insertions;
         auto xml = patch.apply(insertions);
         if (xml == doc.xml()) return false;
@@ -485,7 +494,7 @@ bool SvgEditor::ungroup() {
             check(!named || !p.css, "Cannot remove a group targeted by CSS.");
             props.erase("id");
             props.erase("class");
-            static const std::set<std::string> inherited{
+            static const std::set<View> inherited{
                 "fill", "stroke", "color", "fill-opacity", "stroke-opacity", "stroke-width",
                 "stroke-linecap", "stroke-dasharray", "stroke-linejoin", "fill-rule", "opacity",
                 "font-size", "font-family", "font-weight", "font-style", "text-anchor",
@@ -520,7 +529,7 @@ bool SvgEditor::duplicate() {
         check(!roots.empty(), "Select objects to duplicate.");
         const auto& elements = p.page.elements;
         std::set<std::string> used;
-        std::map<std::string, std::string> copies;
+        std::map<View, std::string> copies; // Keys refer to the unchanged source XML.
         for (const auto& e : elements)
             if (attribute(e, "id")) used.emplace(value(p.xml, e, "id"));
         for (size_t id = 1; id < elements.size(); ++id) {
@@ -530,7 +539,7 @@ bool SvgEditor::duplicate() {
             auto next = std::string(old) + "-copy";
             for (int n = 2; used.count(next); ++n) next = std::string(old) + "-copy" + std::to_string(n);
             copies.emplace(old, next);
-            used.insert(next);
+            used.insert(std::move(next));
         }
         Patch clone(doc, {});
         for (auto id : roots) {
@@ -541,15 +550,15 @@ bool SvgEditor::duplicate() {
                 for (const auto& attr : elements[j].source.ranges) {
                     const auto raw = value(p.xml, elements[j], attr.name);
                     if (attr.name == "id" && !raw.empty()) {
-                        clone.replace(attr.begin, attr.end, copies.at(std::string(raw)));
+                        clone.replace(attr.begin, attr.end, copies.at(raw));
                     } else if ((attr.name == "href" || attr.name == "xlink:href") && !raw.empty() && raw[0] == '#') {
-                        const auto it = copies.find(std::string(raw.substr(1)));
+                        const auto it = copies.find(raw.substr(1));
                         if (it != copies.end()) clone.replace(attr.begin + 1, attr.end, it->second);
                     } else {
                         for (size_t k = 0; (k = raw.find("url(#", k)) != View::npos;) {
                             const auto end = raw.find(')', k + 5);
                             if (end == View::npos) break;
-                            const auto it = copies.find(std::string(raw.substr(k + 5, end - k - 5)));
+                            const auto it = copies.find(raw.substr(k + 5, end - k - 5));
                             if (it != copies.end()) clone.replace(attr.begin + k + 5, attr.begin + end, it->second);
                             k = end + 1;
                         }
@@ -564,8 +573,8 @@ bool SvgEditor::duplicate() {
 
 namespace {
 
-void validateProperty(const std::string& name, const std::string& text) {
-    check(!text.empty() && text.size() <= 4096 && text.find_first_of(";{}") == std::string::npos,
+void validateProperty(View name, View text) {
+    check(!text.empty() && text.size() <= 4096 && text.find_first_of(";{}") == View::npos,
           "Invalid property value.");
     bool valid = false;
     if (name == "fill" || name == "stroke") {
@@ -589,7 +598,7 @@ void validateProperty(const std::string& name, const std::string& text) {
     } else if (name == "stroke-linecap") {
         valid = text == "round" || text == "butt" || text == "square";
     } else if (name == "stroke-dasharray") {
-        valid = text == "none" || text.find_first_not_of("0123456789., \t") == std::string::npos;
+        valid = text == "none" || text.find_first_not_of("0123456789., \t") == View::npos;
     } else if (name == "fill-rule") {
         valid = text == "evenodd" || text == "nonzero";
     } else if (name == "font-family") valid = text.size() <= 255;
@@ -598,7 +607,7 @@ void validateProperty(const std::string& name, const std::string& text) {
 
 } // namespace
 
-bool SvgEditor::setProperty(const std::string& name, const std::string& text) {
+bool SvgEditor::setProperty(View name, View text) {
     return edit([&](Patch& p) {
         check(!indices.empty(), "Select an object to edit.");
         if (name == "text") {
@@ -621,14 +630,12 @@ bool SvgEditor::setProperty(const std::string& name, const std::string& text) {
             const auto& e = p.page.elements[shape.element];
             if (name.find("font-") == 0 || name == "text-anchor")
                 check(shape.kind == Drawing::Kind::Text, "Select text objects for this property.");
-            const auto& m = e.matrix;
-            auto local = text;
-            if (name == "stroke-width") {
-                local = number(numeric(text) / std::sqrt(std::abs(m.xx * m.yy - m.xy * m.yx)));
-            } else if (name == "font-size") {
-                local = number(numeric(text) / std::hypot(m.xy, m.yy));
-            }
-            p.set(e, name, local, true);
+            if (name == "stroke-width" || name == "font-size") {
+                const auto& m = e.matrix;
+                const double scale = name == "stroke-width" ? std::sqrt(std::abs(m.xx * m.yy - m.xy * m.yx))
+                                                            : std::hypot(m.xy, m.yy);
+                p.set(e, name, number(numeric(text) / scale), true);
+            } else p.set(e, name, text, true);
         }
     });
 }

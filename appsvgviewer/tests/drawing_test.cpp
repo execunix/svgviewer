@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
+#include <string_view>
 
 namespace {
 
@@ -92,6 +93,9 @@ void checkDiagram() {
 
 void checkPaths() {
     std::vector<PathCommand> path;
+    check(parsePath(std::string_view("M1 2L3 45", 8), path) && path.size() == 2 && path.back().end.y == 4,
+          "stop at the path view boundary");
+    check(!parsePath({}, path) && path.size() == 2 && path.back().end.y == 4, "empty path leaves output intact");
     check(parsePath("m1 2 3 0h2v1q3 6 6 0t6 0z", path) && path.size() == 7, "implicit and relative path");
     check(path[1].type == 'L' && path[3].end.x == 6 && path[3].end.y == 3 &&
           path[4].type == 'C' && path[4].control1.y == 7 && path[5].control1.y == -1 &&
@@ -99,6 +103,37 @@ void checkPaths() {
     check(parsePath("M0 0A10 10 0 0 1 20 0", path) && path.size() == 3 &&
           path[1].type == 'C' && std::abs(path[1].end.y + 10) < 1e-6, "arc to cubics");
     check(!parsePath("M0 0L1", path) && !parsePath("M0 0Z2", path), "reject malformed paths");
+}
+
+void checkStringViews() {
+    check(validColor(std::string_view("#ABc!", 4)) && !validColor({}), "bounded and empty colors");
+    check(escape(std::string_view("hi<more", 3)) == "hi&lt;", "escape only the requested bytes");
+    std::unordered_map<std::string, std::string> attrs{
+        {"style", "style:changed; font:bold 12px Long Family Name; fill:#123456!"}};
+    auto style = std::string_view(attrs.at("style"));
+    style.remove_suffix(1);
+    applyStyle(attrs, style);
+    check(attrs.at("style") == "changed" && attrs.at("font-family") == "Long Family Name" &&
+          attrs.at("font-weight") == "bold" && attrs.at("fill") == "#123456", "style can overwrite its source");
+
+    Document doc;
+    {
+        std::string xml = "<svg><text x='100' y='100' font-family='&quot;Long Family Name&quot;, Sans'>"
+                          "Long text with &amp; entities</text></svg>!";
+        check(parse(std::string_view(xml.data(), xml.size() - 1), 960, 540, doc), "bounded SVG document");
+        xml.assign(xml.size(), '?');
+    }
+    check(doc.shapes.size() == 1 && doc.shapes[0].family == "Long Family Name" &&
+          doc.shapes[0].text == "Long text with & entities", "document owns decoded text and font family");
+    {
+        SvgXml::Node root;
+        check(SvgXml::parse("<svg><style>.long-selector-name{fill:#abc;stroke:#123456}</style>"
+                            "<defs><rect id='long-reference-name' class='long-selector-name' width='20' height='5' "
+                            "style='style:changed;stroke-width:2'/></defs><use href='#long-reference-name'/></svg>",
+                            root) && parse(root, 100, 100, doc, false), "CSS and inline styles on referenced shapes");
+    }
+    check(doc.shapes.size() == 1 && doc.shapes[0].fill == "AABBCC" && doc.shapes[0].stroke == "123456" &&
+          doc.shapes[0].strokeWidth == 2, "style results survive XML tree destruction");
 }
 
 void checkUnsupported() {
@@ -116,6 +151,7 @@ int main(int argc, char** argv) {
     checkSample(argc > 1 ? argv[1] : "res/Alpine.svg");
     checkDiagram();
     checkPaths();
+    checkStringViews();
     checkUnsupported();
     SvgXml::Node root;
     check(!SvgXml::parse("<svg><text>&invalid;</text></svg>", root), "reject bad XML entities");

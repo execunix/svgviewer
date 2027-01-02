@@ -50,7 +50,6 @@ work/
         ├── viewer.mk
         ├── support.mk
         ├── resources.mk
-        ├── libexux.props
         ├── visual-studio.props
         ├── res/
         ├── src/
@@ -66,18 +65,29 @@ git -C svgviewer pull --ff-only
 
 ### EXTK and build dependencies
 
-The viewer parses XML and SVG internally and uses EXTK's EXGL to draw the document and the UI.
+The viewer parses XML and SVG internally and uses EXGL for the document and UI by default (`CONF_CAIRO=n`).
+With `CONF_CAIRO=y`, the viewer's draw callbacks use Cairo to display the viewport and draw the UI and editing tools.
+Both builds use EXGL to render SVG documents and draw standard EXTK widgets.
 No separate SVG rendering SDK is required.
+Use an EXTK revision that provides `libex2/exgl/exgl.h`, `ExCanvas::gc()`, and `libexux`.
+Rebuild the viewer and both libraries together after updating EXTK.
+
+[WgtSvg](appsvgviewer/src/view/wgtsvg.cpp) renders the active document to a reusable viewport canvas.
+Each draw callback borrows the destination canvas's `ExglCtx` or `AppGl`, clips to the supplied rectangles,
+and restores the caller's path and drawing state.
+Snapshots read the pixels from `ExCanvas::fbo`.
+
 See [SVG support and limitations](docs/README.en.md#svg-support-and-limitations).
 
 | Build | System libraries | Libraries built from the EXTK checkout |
 | --- | --- | --- |
-| Linux | ICU, X11 and XCB for X11 builds | libex2, libextk, FreeType, libpng, zlib |
+| Linux | ICU, X11 and XCB for X11 builds | libex2, libexux, FreeType, libpng, zlib |
 | Visual Studio x64 | Windows APIs and `icu.lib` from the Windows SDK | libex2, libexux, FreeType, libpng, libjpeg, zlib |
 | MSYS2 UCRT64 | Windows APIs and ICU from UCRT64 | libex2, libexux, FreeType, libpng, zlib |
 
-The [shared GNU Make rules](appsvgviewer/support.mk) build FreeType, libpng, and zlib
-from the EXTK checkout and link them statically. EXTK uses ICU for Unicode text processing.
+The table lists the default build dependencies. When Cairo is enabled, the app also compiles
+`appcommon/appgl.cpp` from EXTK. GNU Make links Cairo and FreeType using the `cairo-ft` settings
+from `pkg-config`. Visual Studio uses Cairo and Pixman from the EXTK checkout.
 
 All builds copy the sample `Alpine.svg` and the fonts `font/NanumGothic.ttf` and
 `font/NanumGothicBold.ttf` into `res/` next to the executable.
@@ -113,20 +123,31 @@ make -j4 release
 ./out/rel/appsvgviewer_x11_x64_a.bin
 ```
 
+For Cairo, install the additional development packages. GNU Make adds `_cairo` to the
+object directory and executable names so both builds can coexist.
+
+```sh
+sudo apt install pkg-config libcairo2-dev
+make -j4 CONF_CAIRO=y test
+make -j4 CONF_CAIRO=y CONF_X11=n test
+make -j4 CONF_CAIRO=y release
+./out/rel/appsvgviewer_x11_x64_cairo_a.bin
+```
+
 By default, GNU Make uses `../extk/extk-1.2/` relative to `svgviewer/`.
 To use a different EXTK checkout, set `EXTK_DIR` in `local.mk` to the path to `extk-1.2/`.
 Git ignores `local.mk`, `out/`, `pkg/`, and local links.
 
 ## Build and run on Windows
 
-On Windows, the viewer builds EXTK's `libex2/exux/` sources as `libexux`.
-The Visual Studio `libexux` project and the [MSYS2 build rules](appsvgviewer/win32.mk) use the same sources.
-Linux builds keep EXTK's default library name, `libextk`.
+Both solutions reference the matching Visual Studio projects for `libexux` and `libex2`
+in the EXTK checkout.
+The [MSYS2 build rules](appsvgviewer/win32.mk) compile the same widget sources in `libex2/exux/`.
 
 | Windows build | Example x64 Debug static library |
 | --- | --- |
-| Visual Studio 2022 | `build-vs2022/libexux/x64/Debug/libexux.lib` |
-| Visual Studio 2026 | `build-vs2026/libexux/x64/Debug/libexux.lib` |
+| Visual Studio 2022 | `../extk/extk-1.2/build-vs2022/libexux/x64/Debug/libexux.lib` |
+| Visual Studio 2026 | `../extk/extk-1.2/build-vs2026/libexux/x64/Debug/libexux.lib` |
 | MSYS2 UCRT64 | `out/dbg/appsvgviewer_win32_x64/libexux.a` |
 
 ### Visual Studio 2022 and 2026
@@ -154,6 +175,13 @@ msbuild .\build-vs2022\svgviewer-x64.sln /m /p:Configuration=Debug /p:Platform=x
 
 # Visual Studio 2026
 msbuild .\build-vs2026\svgviewer-vs2026.sln /m /p:Configuration=Debug /p:Platform=x64
+```
+
+For Cairo, build the app project with `/p:CONF_CAIRO=y`. This example places the executable
+and resources in `x64/Debug/cairo/`. For Visual Studio 2022, replace `build-vs2026` with `build-vs2022`.
+
+```powershell
+msbuild .\build-vs2026\appsvgviewer\appsvgviewer.vcxproj /m /p:Configuration=Debug /p:Platform=x64 /p:CONF_CAIRO=y
 ```
 
 #### Troubleshoot Visual Studio
@@ -187,6 +215,14 @@ make -j4 win32 release
 ./out/rel/appsvgviewer_win32_x64_a.exe
 ```
 
+To build and run the Cairo version, use these commands.
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-cairo
+make -j4 win32 CONF_CAIRO=y test
+./out/dbg/appsvgviewer_win32_x64_cairo_a.exe
+```
+
 Run the executable from the same shell so it can find the UCRT64 DLLs.
 Keep the `res/` directory next to the executable.
 
@@ -198,7 +234,7 @@ refresh the tree, and collapse all folders.
 Selecting an open file switches to its existing tab.
 Each tab remembers its zoom, position, editing mode, and undo history.
 
-At every UI font size, the file tree leaves one pixel above and below each label.
+At every UI font size, the file tree leaves two pixels above and below each label and icon.
 The toolbar leaves four pixels above and below each button. The buttons, tab bar,
 and status bar also leave four pixels above and below their text and icons.
 

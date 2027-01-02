@@ -8,6 +8,7 @@
 
 #include "drawing.h"
 #include <deque>
+#include <string_view>
 
 class SvgDoc;
 
@@ -41,7 +42,7 @@ public:
     bool erase();
     bool duplicate();
     // SVG attribute names, or "text" for plain text content.
-    bool setProperty(const std::string& name, const std::string& value);
+    bool setProperty(std::string_view name, std::string_view value);
     // Single selected path. Part 0 is the endpoint, 1 and 2 are cubic controls.
     bool setPoint(size_t command, int part, Drawing::Point point);
     bool create(EditTool tool, Drawing::Point a, Drawing::Point b);

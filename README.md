@@ -49,7 +49,6 @@ work/
         ├── viewer.mk
         ├── support.mk
         ├── resources.mk
-        ├── libexux.props
         ├── visual-studio.props
         ├── res/
         ├── src/
@@ -65,18 +64,29 @@ git -C svgviewer pull --ff-only
 
 ### EXTK와 빌드 의존성
 
-뷰어는 내장 XML·SVG 파서로 문서를 읽고 EXTK의 EXGL로 문서와 UI를 그립니다.
+뷰어는 내장 XML·SVG 파서로 문서를 읽고 기본 설정(`CONF_CAIRO=n`)에서 EXGL로 문서와 UI를 그립니다.
+`CONF_CAIRO=y`로 빌드하면 뷰어의 Draw 콜백은 Cairo로 화면과 편집 도구를 그립니다.
+SVG 문서 렌더링과 EXTK 공용 위젯은 두 설정 모두 EXGL을 사용합니다.
 별도의 SVG 렌더링 SDK는 필요하지 않습니다.
+`libex2/exgl/exgl.h`, `ExCanvas::gc()`와 `libexux`를 제공하는 EXTK 버전을 사용합니다.
+EXTK를 갱신하면 뷰어와 두 라이브러리를 함께 다시 빌드합니다.
+
+[WgtSvg](appsvgviewer/src/view/wgtsvg.cpp)는 활성 문서의 표시 영역을 그리는 캔버스를 재사용합니다.
+각 그리기 콜백은 대상 캔버스의 `ExglCtx` 또는 `AppGl`을 빌려 전달받은 사각형 안에만 그리고
+호출자의 경로와 그리기 상태를 복원합니다.
+화면을 저장할 때는 `ExCanvas::fbo`에서 픽셀을 읽습니다.
+
 [지원하는 SVG 요소와 표시 제한](docs/README.md#svg-표시-범위)을 참고하세요.
 
 | 빌드 환경 | 시스템에서 사용하는 라이브러리 | EXTK에 포함된 소스로 빌드하는 라이브러리 |
 | --- | --- | --- |
-| Linux | ICU, X11·XCB(X11 빌드) | libex2, libextk, FreeType, libpng, zlib |
+| Linux | ICU, X11·XCB(X11 빌드) | libex2, libexux, FreeType, libpng, zlib |
 | Visual Studio x64 | Windows API, Windows SDK의 `icu.lib` | libex2, libexux, FreeType, libpng, libjpeg, zlib |
 | MSYS2 UCRT64 | Windows API, UCRT64의 ICU | libex2, libexux, FreeType, libpng, zlib |
 
-GNU Make [공통 규칙](appsvgviewer/support.mk)은 EXTK에 포함된 FreeType, libpng, zlib을
-정적 라이브러리로 빌드합니다. ICU는 EXTK의 유니코드 텍스트 처리에 사용합니다.
+위 표는 기본 빌드 기준입니다. Cairo를 선택하면 앱에서 EXTK의 `appcommon/appgl.cpp`를
+함께 컴파일합니다. GNU Make는 `pkg-config`의 `cairo-ft` 설정으로 Cairo와 FreeType을 연결합니다.
+Visual Studio는 EXTK에 포함된 Cairo와 Pixman을 사용합니다.
 
 모든 빌드에서 실행 파일 옆의 `res/`에 예제 `Alpine.svg`와
 `font/NanumGothic.ttf`, `font/NanumGothicBold.ttf`를 복사합니다.
@@ -112,20 +122,31 @@ make -j4 release
 ./out/rel/appsvgviewer_x11_x64_a.bin
 ```
 
+Cairo를 사용하려면 개발 패키지를 추가로 설치합니다.
+GNU Make는 Cairo용 오브젝트 디렉터리와 실행 파일 이름에 `_cairo`를 붙입니다.
+
+```sh
+sudo apt install pkg-config libcairo2-dev
+make -j4 CONF_CAIRO=y test
+make -j4 CONF_CAIRO=y CONF_X11=n test
+make -j4 CONF_CAIRO=y release
+./out/rel/appsvgviewer_x11_x64_cairo_a.bin
+```
+
 GNU Make는 기본적으로 `svgviewer/`에서 본 상대 경로 `../extk/extk-1.2/`를 사용합니다.
 다른 EXTK를 사용하려면 `local.mk`에서 `EXTK_DIR`을 `extk-1.2/`의 경로로 지정합니다.
 `local.mk`, `out/`, `pkg/`와 로컬 링크는 Git에서 제외합니다.
 
 ## Windows 빌드와 실행
 
-Windows에서는 뷰어가 EXTK의 `libex2/exux/` 소스를 `libexux`로 빌드합니다.
-Visual Studio 솔루션의 `libexux` 프로젝트와 [MSYS2 빌드 규칙](appsvgviewer/win32.mk)이 같은 소스를 사용합니다.
-Linux에서는 EXTK의 기본 라이브러리 이름인 `libextk`를 유지합니다.
+두 솔루션은 EXTK 저장소에서 Visual Studio 버전에 맞는 `libexux`와 `libex2` 프로젝트를
+직접 참조합니다.
+[MSYS2 빌드 규칙](appsvgviewer/win32.mk)도 같은 `libex2/exux/` 위젯 소스를 컴파일합니다.
 
 | Windows 빌드 | x64 Debug 정적 라이브러리 예시 |
 | --- | --- |
-| Visual Studio 2022 | `build-vs2022/libexux/x64/Debug/libexux.lib` |
-| Visual Studio 2026 | `build-vs2026/libexux/x64/Debug/libexux.lib` |
+| Visual Studio 2022 | `../extk/extk-1.2/build-vs2022/libexux/x64/Debug/libexux.lib` |
+| Visual Studio 2026 | `../extk/extk-1.2/build-vs2026/libexux/x64/Debug/libexux.lib` |
 | MSYS2 UCRT64 | `out/dbg/appsvgviewer_win32_x64/libexux.a` |
 
 ### Visual Studio 2022와 2026
@@ -152,6 +173,14 @@ msbuild .\build-vs2022\svgviewer-x64.sln /m /p:Configuration=Debug /p:Platform=x
 
 # Visual Studio 2026
 msbuild .\build-vs2026\svgviewer-vs2026.sln /m /p:Configuration=Debug /p:Platform=x64
+```
+
+Cairo를 사용하려면 앱 프로젝트에 `/p:CONF_CAIRO=y`를 지정합니다.
+아래 예제는 실행 파일과 리소스를 `x64/Debug/cairo/`에 둡니다.
+Visual Studio 2022에서는 경로의 `build-vs2026`을 `build-vs2022`로 바꿉니다.
+
+```powershell
+msbuild .\build-vs2026\appsvgviewer\appsvgviewer.vcxproj /m /p:Configuration=Debug /p:Platform=x64 /p:CONF_CAIRO=y
 ```
 
 #### Visual Studio 문제 해결
@@ -184,6 +213,14 @@ make -j4 win32 release
 ./out/rel/appsvgviewer_win32_x64_a.exe
 ```
 
+Cairo를 사용하는 경우 다음과 같이 빌드하고 실행합니다.
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-cairo
+make -j4 win32 CONF_CAIRO=y test
+./out/dbg/appsvgviewer_win32_x64_cairo_a.exe
+```
+
 실행할 때는 UCRT64의 DLL을 찾을 수 있도록 같은 셸을 사용합니다.
 실행 파일 옆에는 `res/` 디렉터리가 필요합니다.
 
@@ -194,7 +231,7 @@ make -j4 win32 release
 이미 열린 파일을 선택하면 기존 탭으로 이동합니다.
 각 탭은 배율, 표시 위치, 편집 모드와 실행 취소 기록을 따로 기억합니다.
 
-UI 글자 크기를 바꿔도 파일 트리의 각 행은 위아래 여백을 1픽셀씩 유지합니다.
+UI 글자 크기를 바꿔도 파일 트리의 각 행은 글자와 아이콘 위아래에 2픽셀씩 여백을 둡니다.
 도구 모음의 버튼 안팎과 탭 표시줄, 상태 표시줄의 위아래 여백은 각각 4픽셀입니다.
 
 | 영역 | 조작 | 동작 |

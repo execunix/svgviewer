@@ -7,7 +7,7 @@
 #define __svgdoc_h__
 
 #include "drawing.h"
-#include <exglapi.h>
+#include <exgl.h>
 #include <string>
 
 class SvgDoc {
@@ -27,7 +27,7 @@ public:
     double height() const noexcept { return page.height; }
 
     // Render at natural size under the caller's translation, zoom and clip.
-    bool render(exgl_t* cr, std::string& error) const;
+    bool render(ExglCtx* gc, std::string& error) const;
 
 private:
     friend class SvgEditor;

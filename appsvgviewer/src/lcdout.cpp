@@ -52,18 +52,17 @@ void LcdOut::onPaint(WndMain* window, const ExRegion*) {
     const HDC dc = BeginPaint(hwnd, &paint);
     if (!dc) return;
     if (ready) {
-        const auto& gc = window->canvas->gc;
+        const auto& fbo = window->canvas->fbo;
         ExBox clip(paint.rcPaint);
-        if (clip.intersect(0, 0, gc.width, gc.height)) {
+        if (clip.intersect(0, 0, fbo.width, fbo.height)) {
             BITMAPINFO bitmap{};
             bitmap.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-            bitmap.bmiHeader.biWidth = gc.bpl / 4;
+            bitmap.bmiHeader.biWidth = fbo.bpl / 4;
             bitmap.bmiHeader.biHeight = -clip.height();
             bitmap.bmiHeader.biPlanes = 1;
             bitmap.bmiHeader.biBitCount = 32;
             bitmap.bmiHeader.biCompression = BI_RGB;
-            gc.flushSurface();
-            const auto* bits = gc.bits + static_cast<size_t>(clip.t) * gc.bpl;
+            const auto* bits = fbo.bits + static_cast<size_t>(clip.t) * fbo.bpl;
             if (!SetDIBitsToDevice(dc, clip.l, clip.t, clip.width(), clip.height(), clip.l, 0,
                                    0, clip.height(), bits, &bitmap, DIB_RGB_COLORS)) {
                 dprint1("svgviewer: SetDIBitsToDevice failed (%lu)\n", GetLastError());
@@ -84,10 +83,9 @@ void LcdOut::onFlush(WndMain* window, const ExRegion*) {
     ExRegion painted;
     if (mapped && window->drawFrame(painted) && !painted.empty()) {
         // XImage borrows the current canvas, which may change on the next resize.
-        const auto& gc = window->canvas->gc;
-        gc.flushSurface();
+        const auto& fbo = window->canvas->fbo;
         XImage* const image = XCreateImage(x11.display, x11.visual, x11.depth, ZPixmap, 0,
-                                            reinterpret_cast<char*>(gc.bits), gc.width, gc.height, 32, gc.bpl);
+                                            reinterpret_cast<char*>(fbo.bits), fbo.width, fbo.height, 32, fbo.bpl);
         if (!image || image->bits_per_pixel != 32) {
             window->fail("X11 requires a 32-bit pixel buffer.");
         } else {

@@ -4,6 +4,7 @@
  */
 
 #include "svgdoc.h"
+#include <eximage.h>
 
 #include <zlib.h>
 #include <chrono>
@@ -73,20 +74,29 @@ void checkCopy(const std::string& path) {
 
 void checkRender(const SvgDoc& doc) {
     uint32_t pixels[32][48]{};
-    exgl_surface_t* const image = exgl_image_surface_create_for_data(
-        reinterpret_cast<unsigned char*>(pixels), EXGL_FORMAT_ARGB32, 48, 32, sizeof(pixels[0]));
-    exgl_t* const cr = exgl_create(image);
-    exgl_translate(cr, 4, 6);
-    exgl_scale(cr, 2, 2);
+    ExImage* const image = ExglSurface::createForData(
+        reinterpret_cast<unsigned char*>(pixels), ExglFormat::Argb32, 48, 32, sizeof(pixels[0]));
+    ExglCtx* const gc = ExglCtx::create(image);
+    check(gc != nullptr, "create viewport context");
+    gc->translate(4, 6);
+    gc->scale(2, 2);
     std::string error;
-    check(doc.render(cr, error) && error.empty(), "rendering after a failed open");
-    exgl_surface_flush(image);
+    gc->moveTo(1, 2);
+    check(doc.render(gc, error) && error.empty(), "rendering after a failed open");
+    double x, y;
+    gc->getCurrentPoint(x, y);
+    check(gc->hasCurrentPoint() && x == 1 && y == 2 && gc->getMatrix().xx() == 2 &&
+          gc->getMatrix().x0() == 4, "restore pending path and viewport transform");
+    for (int i = 0; i < ExglCtx::SaveCapacity; ++i) gc->save();
+    check(!doc.render(gc, error) && !error.empty(), "reject drawing without a save slot");
+    for (int i = 0; i < ExglCtx::SaveCapacity; ++i) gc->restore();
+    check(gc->status() == ExglStatus::Ok, "retain caller save slots");
     check(pixels[12][3] == 0 && pixels[12][4] == 0xff3377cc && pixels[12][23] == 0xff3377cc
           && pixels[12][24] == 0 && pixels[26][10] == 0, "scaled viewBox, offset and alpha");
-    exgl_restore(cr); // No matching save. Exercise a failed drawing context.
-    check(!doc.render(cr, error) && !error.empty(), "invalid EXGL context");
-    exgl_destroy(cr);
-    exgl_surface_destroy(image);
+    gc->restore(); // No matching save. Exercise a failed drawing context.
+    check(!doc.render(gc, error) && !error.empty(), "invalid EXGL context");
+    ExglCtx::destroy(gc);
+    ExglSurface::release(image);
 }
 
 void checkArtwork(const std::string& path) {
@@ -102,18 +112,18 @@ void checkArtwork(const std::string& path) {
     std::string error;
     check(doc.load(path, error), "load gradient and compound path");
     uint32_t pixels[32][40]{};
-    auto* image = exgl_image_surface_create_for_data(reinterpret_cast<unsigned char*>(pixels),
-        EXGL_FORMAT_ARGB32, 40, 32, sizeof(pixels[0]));
-    auto* cr = exgl_create(image);
-    exgl_rectangle(cr, 2, 1, 35, 30);
-    exgl_clip(cr);
-    check(doc.render(cr, error), "render compound path");
+    auto* image = ExglSurface::createForData(reinterpret_cast<unsigned char*>(pixels),
+        ExglFormat::Argb32, 40, 32, sizeof(pixels[0]));
+    auto* gc = ExglCtx::create(image);
+    gc->rectangle(2, 1, 35, 30);
+    gc->clip();
+    check(doc.render(gc, error), "render compound path");
     check(!pixels[4][1] && !pixels[0][15] && !pixels[4][37], "respect viewport clip");
     check((pixels[4][3] & 255) < 32 && (pixels[4][36] & 255) > 223, "red to blue gradient");
     check(pixels[20][5] == 0xff008800 && pixels[20][14] == 0, "long path and even-odd hole");
-    check((pixels[20][18] >> 24) == 128, "half opacity");
-    exgl_destroy(cr);
-    exgl_surface_destroy(image);
+    check(pixels[20][18] == ExImage::premultiplyArgb(0x80ff0000U), "premultiplied half opacity");
+    ExglCtx::destroy(gc);
+    ExglSurface::release(image);
 }
 
 } // namespace
@@ -155,14 +165,13 @@ int main() {
                     "</radialGradient></defs><style>.disk {fill:url(#rad)}</style>"
                     "<circle class='disk' r='11' cx='12' cy='12'/></svg>");
     check(doc.load(path, error) && !doc.partial(), "reset preview warning");
-    auto* image = exgl_image_surface_create(EXGL_FORMAT_ARGB32, 24, 24);
-    auto* cr = exgl_create(image);
-    check(doc.render(cr, error), "CSS and radial gradient");
-    const auto* row = reinterpret_cast<const uint32_t*>(exgl_image_surface_get_data(image) +
-        12 * exgl_image_surface_get_stride(image));
+    auto* image = ExglSurface::create(ExglFormat::Argb32, 24, 24);
+    auto* gc = ExglCtx::create(image);
+    check(doc.render(gc, error), "CSS and radial gradient");
+    const auto* row = reinterpret_cast<const uint32_t*>(image->bits + 12 * image->bpl);
     check((row[12] & 255) < 32 && (row[22] & 255) > 220, "radial gradient from center to edge");
-    exgl_destroy(cr);
-    exgl_surface_destroy(image);
+    ExglCtx::destroy(gc);
+    ExglSurface::release(image);
     fs::remove(fs::u8path(bad));
     fs::remove(fs::u8path(path));
     fs::remove(folder);

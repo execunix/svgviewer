@@ -4,13 +4,11 @@ VisualStudioVersion = 18.0.0.0
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "appsvgviewer", "appsvgviewer\appsvgviewer.vcxproj", "{E5ECDB53-904F-4F0E-BEA3-1F3E211CDAA4}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libexux", "libexux\libexux.vcxproj", "{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libexux", "..\..\extk\extk-1.2\build-vs2026\libexux\libexux.vcxproj", "{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libex2", "..\..\extk\extk-1.2\build-vs2026\libex2\libex2.vcxproj", "{E432E305-55C1-4D55-82C2-81D9E1424D6B}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libft", "..\..\extk\extk-1.2\build-vs2026\libft\libft.vcxproj", "{10EB310C-0C66-4327-AA1D-9418589FCCCA}"
-EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libtiff", "..\..\extk\extk-1.2\build-vs2026\libtiff\libtiff.vcxproj", "{C5E2D20D-3465-485B-A9FE-8AF68CF52956}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "libjpeg", "..\..\extk\extk-1.2\build-vs2026\libjpeg\libjpeg.vcxproj", "{0C51B52E-7B25-4D60-95B4-E60F947AD82C}"
 EndProject
@@ -28,10 +26,10 @@ Global
 		{E5ECDB53-904F-4F0E-BEA3-1F3E211CDAA4}.Debug|x64.Build.0 = Debug|x64
 		{E5ECDB53-904F-4F0E-BEA3-1F3E211CDAA4}.Release|x64.ActiveCfg = Release|x64
 		{E5ECDB53-904F-4F0E-BEA3-1F3E211CDAA4}.Release|x64.Build.0 = Release|x64
-		{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}.Debug|x64.ActiveCfg = Debug|x64
-		{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}.Debug|x64.Build.0 = Debug|x64
-		{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}.Release|x64.ActiveCfg = Release|x64
-		{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}.Release|x64.Build.0 = Release|x64
+		{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}.Debug|x64.ActiveCfg = Debug|x64
+		{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}.Debug|x64.Build.0 = Debug|x64
+		{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}.Release|x64.ActiveCfg = Release|x64
+		{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}.Release|x64.Build.0 = Release|x64
 		{E432E305-55C1-4D55-82C2-81D9E1424D6B}.Debug|x64.ActiveCfg = Debug|x64
 		{E432E305-55C1-4D55-82C2-81D9E1424D6B}.Debug|x64.Build.0 = Debug|x64
 		{E432E305-55C1-4D55-82C2-81D9E1424D6B}.Release|x64.ActiveCfg = Release|x64
@@ -40,10 +38,6 @@ Global
 		{10EB310C-0C66-4327-AA1D-9418589FCCCA}.Debug|x64.Build.0 = Debug|x64
 		{10EB310C-0C66-4327-AA1D-9418589FCCCA}.Release|x64.ActiveCfg = Release|x64
 		{10EB310C-0C66-4327-AA1D-9418589FCCCA}.Release|x64.Build.0 = Release|x64
-		{C5E2D20D-3465-485B-A9FE-8AF68CF52956}.Debug|x64.ActiveCfg = Debug|x64
-		{C5E2D20D-3465-485B-A9FE-8AF68CF52956}.Debug|x64.Build.0 = Debug|x64
-		{C5E2D20D-3465-485B-A9FE-8AF68CF52956}.Release|x64.ActiveCfg = Release|x64
-		{C5E2D20D-3465-485B-A9FE-8AF68CF52956}.Release|x64.Build.0 = Release|x64
 		{0C51B52E-7B25-4D60-95B4-E60F947AD82C}.Debug|x64.ActiveCfg = Debug|x64
 		{0C51B52E-7B25-4D60-95B4-E60F947AD82C}.Debug|x64.Build.0 = Debug|x64
 		{0C51B52E-7B25-4D60-95B4-E60F947AD82C}.Release|x64.ActiveCfg = Release|x64

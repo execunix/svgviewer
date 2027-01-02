@@ -17,8 +17,10 @@ namespace Drawing {
 namespace {
 
 using SvgXml::Node;
-using Attrs = std::unordered_map<std::string, std::string>;
 using View = std::string_view;
+// Reader borrows decoded attributes and style text from the immutable XML tree.
+// Only owning strings and source offsets escape into the document.
+using Attrs = std::unordered_map<View, View>;
 
 struct Unsupported {};
 void require(bool ok) {
@@ -35,13 +37,13 @@ constexpr double Rad = 3.141592653589793 / 180.;
 constexpr double MaxCoordinate = 1000000.;
 constexpr auto Spaces = " \t\r\n";
 
-std::string trim(View s) {
+View trim(View s) {
     const auto begin = s.find_first_not_of(Spaces);
     if (begin == View::npos) return {};
-    return std::string(s.substr(begin, s.find_last_not_of(Spaces) - begin + 1));
+    return s.substr(begin, s.find_last_not_of(Spaces) - begin + 1);
 }
 
-std::string get(const Attrs& a, const char* key, const char* fallback = "") {
+View get(const Attrs& a, View key, View fallback = {}) {
     const auto it = a.find(key);
     return it == a.end() ? fallback : it->second;
 }
@@ -78,7 +80,8 @@ void declarations(Attrs& a, View style) {
 }
 
 double number(View& text) {
-    if (!text.empty() && text.front() == '+') {
+    require(!text.empty());
+    if (text.front() == '+') {
         text.remove_prefix(1);
         require(!text.empty() && text.front() != '-');
     }
@@ -115,11 +118,13 @@ std::vector<double> numbers(View s, size_t maxCount) {
     return list;
 }
 
-double opacity(const Attrs& a, const char* key) {
+double opacity(const Attrs& a, View key) {
     return std::clamp(length(get(a, key, "1")), 0., 1.);
 }
 
-std::string color(std::string s, double& alpha) {
+std::string color(View value, double& alpha) {
+    require(!value.empty());
+    std::string s(value);
     for (char& c : s)
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     if (s == "none") return {};
@@ -156,7 +161,7 @@ std::string color(std::string s, double& alpha) {
         require(count >= 3);
     } else {
         // SVG named colors use the CSS sRGB values, including the gray/grey aliases.
-        static const std::unordered_map<std::string, std::string> colors{
+        static const std::unordered_map<View, View> colors{
             {"aliceblue","F0F8FF"}, {"antiquewhite","FAEBD7"}, {"aqua","00FFFF"}, {"aquamarine","7FFFD4"},
             {"azure","F0FFFF"}, {"beige","F5F5DC"}, {"bisque","FFE4C4"}, {"black","000000"},
             {"blanchedalmond","FFEBCD"}, {"blue","0000FF"}, {"blueviolet","8A2BE2"}, {"brown","A52A2A"},
@@ -198,7 +203,7 @@ std::string color(std::string s, double& alpha) {
         if (grey != std::string::npos) s[grey + 2] = 'a';
         const auto it = colors.find(s);
         require(it != colors.end());
-        return it->second;
+        return std::string(it->second);
     }
     char hex[7];
     std::snprintf(hex, sizeof(hex), "%06X", rgb);
@@ -380,12 +385,12 @@ void textBox(Shape& s, const Style& style, Point cursor) {
     require(s.text.size() <= 32768);
     s.fontSize = style.fontSize * sy;
     require(s.fontSize >= .02 && s.fontSize <= 4096);
-    s.family = get(a, "font-family", "Arial");
-    s.family = trim(s.family.substr(0, s.family.find(',')));
-    require(s.family.size() <= 255);
-    if (s.family.size() >= 2 && (s.family.front() == '\'' || s.family.front() == '"'))
-        s.family = s.family.substr(1, s.family.size() - 2);
-    if (s.family.empty() || s.family == "sans-serif") s.family = "Arial";
+    auto family = get(a, "font-family");
+    family = trim(family.substr(0, family.find(',')));
+    require(family.size() <= 255);
+    if (family.size() >= 2 && (family.front() == '\'' || family.front() == '"'))
+        family = family.substr(1, family.size() - 2);
+    s.family = family.empty() || family == "sans-serif" ? "Arial" : family;
     const auto weight = get(a, "font-weight");
     s.bold = weight == "bold" || weight == "600" || weight == "700" || weight == "800" || weight == "900";
     s.italic = get(a, "font-style") == "italic";
@@ -426,7 +431,7 @@ void outline(Shape& s, Point lo, Point hi, double rx, double ry) {
 // Display supports simple SVG selectors (tag, ID, classes and descendants).
 // For editable export, refuse stylesheets just as other unrepresentable effects.
 struct Rule {
-    std::vector<std::string> selectors;
+    std::vector<View> selectors;
     Attrs values;
     unsigned specificity = 0;
 };
@@ -462,7 +467,7 @@ bool matches(const Node& node, View selector) {
 class Reader {
     Document& doc;
     const bool strict;
-    std::unordered_map<std::string, const Node*> ids;
+    std::unordered_map<View, const Node*> ids;
     std::unordered_map<const Node*, const Node*> parents;
     std::vector<Rule> rules;
     double width, height;
@@ -546,23 +551,23 @@ class Reader {
         for (const auto& child : node.children) index(child, &node);
     }
 
-    const Node& reference(const std::string& href) const {
+    const Node& reference(View href) const {
         require(!href.empty() && href.front() == '#');
         auto it = ids.find(href.substr(1));
         require(it != ids.end());
         return *it->second;
     }
 
-    const Node& paintServer(const std::string& url) const {
+    const Node& paintServer(View url) const {
         require(url.compare(0, 4, "url(") == 0 && url.back() == ')');
-        auto target = trim(View(url).substr(4, url.size() - 5));
+        auto target = trim(url.substr(4, url.size() - 5));
         if (target.size() >= 2 && (target[0] == '\'' || target[0] == '"') && target.back() == target[0])
             target = target.substr(1, target.size() - 2);
         return reference(target);
     }
 
     // Office arrows inherit the line color and follow its direction.
-    void arrow(Shape& s, const std::string& url) {
+    void arrow(Shape& s, View url) {
         if (url == "none") return;
         const auto& marker = paintServer(url);
         require(marker.name == "marker" && marker.children.size() == 1);
@@ -580,7 +585,7 @@ class Reader {
         s.arrow = true;
     }
 
-    void gradient(Shape& s, const std::string& url, const Matrix& m) {
+    void gradient(Shape& s, View url, const Matrix& m) {
         const auto& node = paintServer(url);
         s.radial = !strict && node.name == "radialGradient";
         require(s.radial || node.name == "linearGradient");
@@ -597,7 +602,7 @@ class Reader {
         require(!strict || (!user && !a.count("gradientTransform")));
         Matrix local;
         if (a.count("gradientTransform")) transform(local, a["gradientTransform"]);
-        const auto endpoint = [&](const char* x, const char* y, const char* defaultX, const char* defaultY) {
+        const auto endpoint = [&](View x, View y, View defaultX, View defaultY) {
             Point p = mapped(local, {length(get(a, x, defaultX), user ? width : 1),
                                      length(get(a, y, defaultY), user ? height : 1)});
             if (user) {
@@ -660,7 +665,7 @@ class Reader {
             mapPath(s, m);
         }
         require(s.w <= MaxCoordinate && s.h <= MaxCoordinate);
-        const auto paint = [&](const char* key, const char* fallback) {
+        const auto paint = [&](View key, View fallback) {
             auto value = get(p, key, fallback);
             return value == "currentColor" ? get(p, "color", "black") : value;
         };
@@ -707,13 +712,13 @@ class Reader {
         const auto dash = get(p, "stroke-dasharray", "none");
         if (dash != "none") {
             const auto separators = " ,\t\n\r";
-            for (size_t pos = 0; (pos = dash.find_first_not_of(separators, pos)) != std::string::npos;) {
+            for (size_t pos = 0; (pos = dash.find_first_not_of(separators, pos)) != View::npos;) {
                 const auto end = dash.find_first_of(separators, pos);
-                const double n = length(View(dash).substr(pos, end - pos), diagonal, style.fontSize) * scale;
+                const double n = length(dash.substr(pos, end - pos), diagonal, style.fontSize) * scale;
                 require(n >= 0 && n <= MaxCoordinate && s.dashArray.size() < 256);
                 s.dashArray.push_back(n);
                 if (n > 0) s.dashed = true;
-                if (end == std::string::npos) break;
+                if (end == View::npos) break;
                 pos = end;
             }
             if (!s.dashed) s.dashArray.clear();
@@ -732,7 +737,7 @@ class Reader {
         cursor.y += length(get(a, "dy", "0"), height, style.fontSize);
         const auto run = [&](View content) {
             Shape s;
-            s.text = get(style.props, "xml:space") == "preserve" ? std::string(content) : trim(content);
+            s.text = get(style.props, "xml:space") == "preserve" ? content : trim(content);
             if (s.text.empty()) return;
             chars += s.text.size();
             limit(chars <= 1000000);
@@ -790,8 +795,8 @@ class Reader {
             return;
         }
         auto& m = style.matrix;
-        const auto X = [&](const char* key) { return length(get(a, key, "0"), width, style.fontSize); };
-        const auto Y = [&](const char* key) { return length(get(a, key, "0"), height, style.fontSize); };
+        const auto X = [&](View key) { return length(get(a, key, "0"), width, style.fontSize); };
+        const auto Y = [&](View key) { return length(get(a, key, "0"), height, style.fontSize); };
         if (kind == "use") {
             style.instance = true;
             m.translate(X("x"), Y("y"));
@@ -868,9 +873,9 @@ public:
             auto& m = style.matrix;
             if (aspect == "none") m.scale(sx, sy);
             else {
-                const double scale = aspect.find("slice") != std::string::npos ? std::max(sx, sy) : std::min(sx, sy);
-                const auto align = [&](const char* min, const char* max) {
-                    return aspect.find(min) != std::string::npos ? 0. : aspect.find(max) != std::string::npos ? 1. : .5;
+                const double scale = aspect.find("slice") != View::npos ? std::max(sx, sy) : std::min(sx, sy);
+                const auto align = [&](View min, View max) {
+                    return aspect.find(min) != View::npos ? 0. : aspect.find(max) != View::npos ? 1. : .5;
                 };
                 m.translate((width - scale * v[2]) * align("xMin", "xMax"),
                             (height - scale * v[3]) * align("YMin", "YMax"));
@@ -902,16 +907,20 @@ bool parse(const SvgXml::Node& root, double width, double height, Document& draw
     return true;
 }
 
-bool parse(const std::string& svg, double width, double height, Document& drawing) {
+bool parse(std::string_view svg, double width, double height, Document& drawing) {
     Node root;
     return svg.size() <= 16 * 1024 * 1024 && SvgXml::parse(svg, root) && parse(root, width, height, drawing, true);
 }
 
-void applyStyle(std::unordered_map<std::string, std::string>& attributes, const std::string& style) {
-    declarations(attributes, style);
+void applyStyle(std::unordered_map<std::string, std::string>& attributes, std::string_view style) {
+    Attrs parsed;
+    declarations(parsed, style);
+    // The style can be a slice of a value that the declarations overwrite.
+    std::vector<std::pair<std::string, std::string>> owned(parsed.begin(), parsed.end());
+    for (auto& [key, value] : owned) attributes.insert_or_assign(std::move(key), std::move(value));
 }
 
-bool validColor(const std::string& text) {
+bool validColor(std::string_view text) {
     double alpha = 1;
     try {
         color(text, alpha);
@@ -921,7 +930,7 @@ bool validColor(const std::string& text) {
     }
 }
 
-std::string escape(const std::string& text) {
+std::string escape(std::string_view text) {
     std::string result;
     for (char c : text) {
         switch (c) {

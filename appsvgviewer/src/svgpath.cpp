@@ -112,8 +112,8 @@ bool arc(std::vector<PathCommand>& path, Point from, Point to, double rx, double
 
 } // namespace
 
-bool parsePath(const std::string& data, std::vector<PathCommand>& path) {
-    if (data.size() > 4 * 1024 * 1024) return false;
+bool parsePath(std::string_view data, std::vector<PathCommand>& path) {
+    if (data.empty() || data.size() > 4 * 1024 * 1024) return false;
     Reader in{data.data(), data.data() + data.size()};
     if (!in.more() || (*in.pos != 'M' && *in.pos != 'm')) return false;
     std::vector<PathCommand> result;

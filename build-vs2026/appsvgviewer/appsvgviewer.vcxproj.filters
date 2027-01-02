@@ -104,6 +104,9 @@
     <ClInclude Include="..\..\appsvgviewer\src\res.h">
       <Filter>Source</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\appsvgviewer\src\draw.h">
+      <Filter>Source</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\appsvgviewer\src\drawing.h">
       <Filter>Source</Filter>
     </ClInclude>
@@ -151,5 +154,13 @@
     <None Include="..\..\..\extk\extk-1.2\appdemo\res\font\NanumGothicBold.ttf">
       <Filter>Resources</Filter>
     </None>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\..\extk\extk-1.2\appcommon\appgl.h">
+      <Filter>EXTK</Filter>
+    </ClInclude>
+    <ClCompile Include="..\..\..\extk\extk-1.2\appcommon\appgl.cpp">
+      <Filter>EXTK</Filter>
+    </ClCompile>
   </ItemGroup>
 </Project>

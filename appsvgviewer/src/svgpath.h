@@ -6,7 +6,7 @@
 #ifndef __svgpath_h__
 #define __svgpath_h__
 
-#include <string>
+#include <string_view>
 #include <vector>
 
 namespace Drawing {
@@ -21,7 +21,7 @@ struct PathCommand {
 };
 
 // Convert SVG path data to absolute M, L, C and Z commands. Keep path intact on failure.
-bool parsePath(const std::string& data, std::vector<PathCommand>& path);
+bool parsePath(std::string_view data, std::vector<PathCommand>& path);
 
 } // namespace Drawing
 

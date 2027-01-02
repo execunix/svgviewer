@@ -23,6 +23,109 @@ void check(bool ok, const char* message) {
     }
 }
 
+void checkNestedDrawing(ExWidget& widget) {
+    const auto rect = widget.calcRect();
+    const int ox = rect.x + 2, oy = rect.y + 3;
+    ExCanvas layer;
+    layer.origin.set(ox, oy);
+    check(layer.init(8, 4) && layer.fbo.fill(0), "prepare offset layer");
+    const ExRegion outer(ExBox(ox + 2, oy, ox + 4, oy + 2));
+    ExRegion damage(ExBox(ox, oy, ox + 2, oy + 2));
+    damage.combine(ExBox(ox + 6, oy, ox + 8, oy + 2));
+#if CONF_CAIRO
+    check(layer.prepare<AppGl>(), "prepare Cairo layer");
+    auto& gc = layer.gc<AppGl>();
+    check(gc.saveDraw(), "save outer draw");
+    cairo_identity_matrix(gc);
+    gc.clip(&outer);
+    cairo_translate(gc, 10, 11);
+    cairo_move_to(gc, 7, 8);
+#else
+    auto& gc = layer.gc();
+    check(gc.saveDraw(), "save outer draw");
+    gc.identityMatrix();
+    gc.clip(&outer);
+    gc.rectangle(ox + 2, oy, 2, 1);
+    gc.clip();
+    ExglClip clip(&gc, ExglRect(ox + 2, oy, 1, 2));
+    const auto* const callerClip = gc.clipObj;
+    gc.translate(10, 11);
+    gc.moveTo(7, 8);
+
+    // A callback needing a local save must leave the last slot and pixels intact.
+    for (int i = 1; i < ExglCtx::SaveCapacity - 1; ++i) gc.save();
+    widget.drawFunc(&layer, &widget, &damage);
+    uint32 untouched = 0;
+    check(gc.depth == ExglCtx::SaveCapacity - 1 && gc.status() == ExglStatus::Ok &&
+          layer.fbo.getPixel(0, 0, untouched) && !untouched, "skip drawing without a local save slot");
+    for (int i = 1; i < ExglCtx::SaveCapacity - 1; ++i) gc.restore();
+#endif
+    widget.drawFunc(&layer, &widget, &damage);
+    double x, y;
+#if CONF_CAIRO
+    cairo_matrix_t matrix;
+    cairo_get_matrix(gc, &matrix);
+    cairo_get_current_point(gc, &x, &y);
+    check(matrix.x0 == 10 - layer.origin.x && matrix.y0 == 11 - layer.origin.y &&
+          cairo_has_current_point(gc) && x == 7 && y == 8, "restore caller matrix and path");
+    cairo_identity_matrix(gc);
+    double left, top, right, bottom;
+    cairo_clip_extents(gc, &left, &top, &right, &bottom);
+    check(left == 2 && top == 0 && right == 4 && bottom == 2, "restore caller clip in layer pixels");
+    gc.restoreDraw();
+    check(cairo_status(gc) == CAIRO_STATUS_SUCCESS, "balanced draw state");
+#else
+    gc.getCurrentPoint(x, y);
+    check(gc.damage == &outer && gc.clipObj == callerClip && gc.clipped && gc.clipBox == ExBox(2, 0, 4, 1),
+          "restore caller region, widget clip and rectangle");
+    check(gc.getMatrix().x0() == 10 && gc.getMatrix().y0() == 11 && gc.hasCurrentPoint() && x == 7 && y == 8,
+          "restore caller matrix and path");
+    clip.restore();
+    gc.restoreDraw();
+    check(gc.depth == 0 && gc.status() == ExglStatus::Ok, "balanced draw state");
+#endif
+    for (int j = 0; j < 4; ++j) {
+        for (int i = 0; i < 8; ++i) {
+            uint32 pixel = 0;
+            const bool visible = j < 2 && (i < 2 || i >= 6);
+            check(layer.fbo.getPixel(i, j, pixel) && pixel == (visible ? 0xff000000U | Ui::Panel : 0U),
+                  "preserve disjoint damage and canvas origin");
+        }
+    }
+}
+
+void checkViewportDamage(WndMain& window) {
+    const auto center = window.view().area.center();
+    auto* const view = window.getSelectable(center);
+    check(view == &window.view(), "find the document widget");
+    ExCanvas layer;
+    layer.origin = center;
+    check(layer.init(8, 4) && layer.fbo.fill(0), "prepare viewport capture");
+    const int x = center.x, y = center.y;
+    ExRegion damage(ExBox(x, y, x + 2, y + 2));
+    damage.combine(ExBox(x + 6, y + 2, x + 8, y + 4));
+#if !CONF_CAIRO
+    auto& gc = layer.gc();
+    // A cached image only needs saveDraw. The empty page also clips its labels.
+    const int needed = window.view().document().valid() ? 1 : 2;
+    const int depth = ExglCtx::SaveCapacity - needed;
+    for (int i = 0; i < depth; ++i) gc.save();
+#endif
+    view->drawFunc(&layer, view, &damage);
+#if !CONF_CAIRO
+    check(gc.depth == depth && gc.status() == ExglStatus::Ok, "restore viewport save slots");
+    for (int i = 0; i < depth; ++i) gc.restore();
+#endif
+    for (int j = 0; j < 4; ++j) {
+        for (int i = 0; i < 8; ++i) {
+            uint32 expected = 0, pixel = 0;
+            if (damage.contain(x + i, y + j))
+                check(window.canvas->fbo.getPixel(x + i, y + j, expected) && expected, "visible viewport pixel");
+            check(layer.fbo.getPixel(i, j, pixel) && pixel == expected, "clip viewport to disjoint damage");
+        }
+    }
+}
+
 void testViewer() {
     WndMain window;
     check(window.start(false), "memory canvas");
@@ -30,7 +133,7 @@ void testViewer() {
     namespace fs = std::filesystem;
     check(window.explorer().selection() == fs::current_path().string(), "initial folder");
     const auto& view = window.view();
-    const auto& image = window.canvas->gc;
+    const auto& image = window.canvas->fbo;
     const auto draw = [&] {
         ExRegion painted;
         check(window.drawFrame(painted) && !painted.empty() && !window.failed(), "draw frame");
@@ -44,6 +147,8 @@ void testViewer() {
     };
 
     draw();
+    checkNestedDrawing(window);
+    checkViewportDamage(window);
     const auto center = view.area.center();
     uint32 page = 0, margin = 0;
     check(image.getPixel(center.x, center.y, page) && image.getPixel(1, center.y, margin)
@@ -63,8 +168,8 @@ void testViewer() {
     key(VK_OEM_MINUS, Ex_KeyModCtrl);
     for (int size : {9, 11, 13, 15, 17}) {
         check(Ui::font() == size && ExTheme::get().fontSize == size, "five UI font sizes");
-        check(Ui::treeRowHeight() == size + 2 && Ui::iconScale() == size / 10.,
-              "tree keeps one pixel above and below text and icons");
+        check(Ui::treeRowHeight() == size + 4 && Ui::iconScale() == size / 10.,
+              "tree keeps two pixels above and below text and icons");
         const auto& tabs = window.tabBar().area;
         check(tabs.h == size + 8 && view.area.y == tabs.bottom(), "four pixels above and below tab text");
         check(image.height - view.area.bottom() == size + 8, "four pixels above and below status text");
@@ -133,6 +238,7 @@ void testViewer() {
     draw();
     check(image.width == 700 && image.height == 400 && view.fitting() && view.scale() < fit,
           "resize and refit");
+    checkViewportDamage(window);
     key('B');
     check(view.paper() == WgtSvg::Paper::Grid, "transparency grid");
     draw();
@@ -238,6 +344,9 @@ void testViewer() {
     check(view.editing() && view.area.x == full.x && view.area.w < full.w && view.area.y > full.y,
           "show tools and property panel without moving the explorer");
     draw();
+    auto* const properties = window.getPointOwner({view.area.right() + 2, view.area.y + 3});
+    check(properties && properties->area.x == view.area.right(), "find the properties panel");
+    checkNestedDrawing(*properties); // No selection takes the early return path.
     const auto pointer = [&](ExPoint where, uint32 event, uint32 kind) {
         ExMsg msg(None, event);
         msg.pt = where;
@@ -350,6 +459,7 @@ void testViewer() {
     }
     check(!view.document().valid(), "empty workspace");
     draw();
+    checkViewportDamage(window);
     check(window.load("res/Alpine.svg"), "reopen after closing last tab");
     draw();
     fs::remove_all(dir);

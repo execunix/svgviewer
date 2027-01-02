@@ -242,7 +242,7 @@ Vertical padding stays constant as the font size changes.
 
 | Area | Padding above and below | Height at the default 13 px font size |
 | --- | --- | --- |
-| File tree row | 1 px on each side | 15 px |
+| File tree row | 2 px on each side | 17 px |
 | Toolbar button, tab bar, status bar | 4 px above and below text and icons | 21 px |
 | Entire toolbar | 4 px above and below the buttons | 29 px |
 

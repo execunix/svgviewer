@@ -4,25 +4,29 @@
  */
 
 #include "res.h"
-#include <exglfont.h>
 #include <exiconv.h>
 #include <exux2.h>
 #include <explat.h>
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 #include <utility>
 
 namespace {
 
 constexpr int fontSizes[] = {9, 11, 13, 15, 17};
 int fontLevel = Ui::DefaultLevel;
+#if CONF_CAIRO
+AppGl::Face regularFace, boldFace;
+bool cairoFontsInitialized = false;
+#endif
 
-Exgl::FontFace* face(bool bold) {
+ExglFontFace* face(bool bold) {
     return ExRes::get().font(bold ? "bold" : "");
 }
 
 // Keep both ends of a filename, including its extension. Split only between code points.
-std::string shorten(const std::string& text, int width, bool bold) {
+std::string shorten(std::string_view text, int width, bool bold) {
     std::u32string chars;
     if (!exUtf8ToU32(text, chars)) return {};
     std::string result;
@@ -44,8 +48,8 @@ std::string shorten(const std::string& text, int width, bool bold) {
 }
 
 std::string resourceDir() {
-    const auto path = exJoinPath(exExeDir(), "res");
-    return exFileExists(exJoinPath(path, "Alpine.svg")) ? path : "res";
+    const auto path = ExPath::join(ExModule::getPath(), "res");
+    return exFileExists(ExPath::join(path, "Alpine.svg")) ? path : "res";
 }
 
 } // namespace
@@ -78,11 +82,11 @@ int Ui::font() noexcept {
 }
 
 int Ui::treeRowHeight() noexcept {
-    return font() + 2; // One device pixel above and below the text and icons.
+    return font() + 2 * TreePadding;
 }
 
 int Ui::textWidth(const std::string& text, bool bold) {
-    Exgl::TextExtents extents{};
+    ExglTextExtents extents{};
     exglTextExtents(face(bold), font(), text.c_str(), &extents);
     return static_cast<int>(std::ceil(extents.x_advance));
 }
@@ -93,48 +97,91 @@ bool initRes() {
                       0xff363d46U, 0xff49525fU, Ui::font(), 6};
     auto& resources = ExRes::get();
     const auto dir = resourceDir();
-    if (!resources.ensureDefaultFont(dir)) return false;
+    std::string regular;
+    if (!resources.ensureDefaultFont(dir, &regular)) return false;
+    const auto bold = ExPath::join(dir, "font/NanumGothicBold.ttf");
     std::string error;
     // ExRes falls back to the default face when the bold file is unavailable.
-    resources.loadFont("bold", exJoinPath(dir, "font/NanumGothicBold.ttf"), error);
+    resources.loadFont("bold", bold, error);
+#if CONF_CAIRO
+    AppGl::Face::initFtLib();
+    cairoFontsInitialized = true;
+    if (regular.empty()) regular = ExPath::join(dir, "font/NanumGothic.ttf");
+    if (!regularFace.load("", regular.c_str())) return false;
+    if (resources.hasFont("bold")) boldFace.load("", bold.c_str());
+#endif
     return true;
 }
 
 void finiRes() {
+#if CONF_CAIRO
+    if (cairoFontsInitialized) {
+        boldFace.destroy();
+        regularFace.destroy();
+        AppGl::Face::finiFtLib();
+        cairoFontsInitialized = false;
+    }
+#endif
     ExRes::get().clear();
 }
 
 std::string sampleFile() {
-    return exJoinPath(resourceDir(), "Alpine.svg");
+    return ExPath::join(resourceDir(), "Alpine.svg");
 }
 
-void Ui::color(exgl_t* cr, unsigned rgb, double alpha) {
-    exgl_set_source_rgba(cr, ((rgb >> 16) & 255) / 255., ((rgb >> 8) & 255) / 255.,
-                         (rgb & 255) / 255., alpha);
+void Ui::color(ExglCtx& gc, unsigned rgb, double alpha) {
+    gc.setSourceRgba(((rgb >> 16) & 255) / 255., ((rgb >> 8) & 255) / 255.,
+                     (rgb & 255) / 255., alpha);
 }
 
-void Ui::box(exgl_t* cr, double x, double y, double w, double h, double radius, unsigned rgb) {
+#if CONF_CAIRO
+void Ui::color(AppGl& gc, unsigned rgb, double alpha) {
+    cairo_set_source_rgba(gc, ((rgb >> 16) & 255) / 255., ((rgb >> 8) & 255) / 255.,
+                          (rgb & 255) / 255., alpha);
+}
+#endif
+
+void Ui::box(Context& gc, double x, double y, double w, double h, double radius, unsigned rgb) {
     constexpr double halfPi = 1.5707963267948966;
-    color(cr, rgb);
+    color(gc, rgb);
+#if CONF_CAIRO
     if (radius > 0) {
-        exgl_new_sub_path(cr);
-        exgl_arc(cr, x + w - radius, y + radius, radius, -halfPi, 0.);
-        exgl_arc(cr, x + w - radius, y + h - radius, radius, 0., halfPi);
-        exgl_arc(cr, x + radius, y + h - radius, radius, halfPi, halfPi * 2);
-        exgl_arc(cr, x + radius, y + radius, radius, halfPi * 2, halfPi * 3);
-        exgl_close_path(cr);
+        cairo_new_sub_path(gc);
+        cairo_arc(gc, x + w - radius, y + radius, radius, -halfPi, 0.);
+        cairo_arc(gc, x + w - radius, y + h - radius, radius, 0., halfPi);
+        cairo_arc(gc, x + radius, y + h - radius, radius, halfPi, halfPi * 2);
+        cairo_arc(gc, x + radius, y + radius, radius, halfPi * 2, halfPi * 3);
+        cairo_close_path(gc);
     } else {
-        exgl_rectangle(cr, x, y, w, h);
+        cairo_rectangle(gc, x, y, w, h);
     }
-    exgl_fill(cr);
+    cairo_fill(gc);
+#else
+    if (radius > 0) {
+        gc.newSubPath();
+        gc.arc(x + w - radius, y + radius, radius, -halfPi, 0.);
+        gc.arc(x + w - radius, y + h - radius, radius, 0., halfPi);
+        gc.arc(x + radius, y + h - radius, radius, halfPi, halfPi * 2);
+        gc.arc(x + radius, y + radius, radius, halfPi * 2, halfPi * 3);
+        gc.closePath();
+    } else {
+        gc.rectangle(x, y, w, h);
+    }
+    gc.fill();
+#endif
 }
 
-void Ui::label(exgl_t* cr, const std::string& text, int x, int centerY, int width,
+void Ui::label(Context& gc, const std::string& text, int x, int centerY, int width,
                unsigned rgb, bool bold, bool center) {
     if (width <= 0 || text.empty()) return;
+#if CONF_CAIRO
+    // Invalid UTF-8 would permanently put the shared Cairo context in error.
+    if (!exValidUtf8(text)) return;
+#endif
+    // Use the same font metrics for layout and filename shortening in both builds.
     auto* const typeface = face(bold);
     const char* shown = text.c_str();
-    Exgl::TextExtents ink{};
+    ExglTextExtents ink{};
     exglTextExtents(typeface, font(), shown, &ink);
     std::string compact;
     if (ink.x_advance > width) {
@@ -151,13 +198,27 @@ void Ui::label(exgl_t* cr, const std::string& text, int x, int centerY, int widt
         exglTextExtents(typeface, pixels, shown, &ink);
     }
     const int top = centerY - font() / 2;
-    exgl_save(cr);
-    exgl_rectangle(cr, x, top, width, font());
-    exgl_clip(cr);
-    exgl_set_font_face(cr, typeface);
-    exgl_set_font_size(cr, pixels);
-    color(cr, rgb);
-    if (center) x += static_cast<int>((width - ink.x_advance) / 2);
-    exglText(cr, shown, x, top + std::floor((font() - ink.height) / 2) - ink.y_bearing);
-    exgl_restore(cr);
+    const int left = center ? x + static_cast<int>((width - ink.x_advance) / 2) : x;
+    const double baseline = top + std::floor((font() - ink.height) / 2) - ink.y_bearing;
+#if CONF_CAIRO
+    cairo_save(gc);
+    cairo_rectangle(gc, x, top, width, font());
+    cairo_clip(gc);
+    color(gc, rgb);
+    cairo_set_font_face(gc, bold && boldFace.crf ? boldFace.crf : regularFace.crf);
+    cairo_set_font_size(gc, pixels);
+    cairo_move_to(gc, left, baseline);
+    cairo_show_text(gc, shown);
+    cairo_new_path(gc);
+    cairo_restore(gc);
+#else
+    gc.save();
+    gc.rectangle(x, top, width, font());
+    gc.clip();
+    color(gc, rgb);
+    gc.setFontFace(typeface);
+    gc.setFontSize(pixels);
+    gc.drawText(shown, left, baseline);
+    gc.restore();
+#endif
 }

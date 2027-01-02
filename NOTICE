@@ -9,16 +9,20 @@ Copyright (C) 2007 C.H Park <execunix@gmail.com>
 https://github.com/execunix/extk/tree/main/extk-1.2
 
 The build uses libex2, including its EXGL renderer, and the widgets in
-libex2/exux (libexux on Windows, libextk on Linux) from the separate
-EXTK checkout.
+libex2/exux (libexux) from the separate EXTK checkout. Cairo builds also
+compile appcommon/appgl.cpp from that checkout.
 See that repository's LICENSE (MPL-2.0), NOTICE, and the notices in the
 individual source files.
 
 Third-party libraries
 
-All builds statically link FreeType, libpng, and zlib from the EXTK
+Default builds statically link FreeType, libpng, and zlib from the EXTK
 checkout. Visual Studio builds also link the Independent JPEG Group's
 JPEG library. The following source paths are relative to extk-1.2/.
+
+With CONF_CAIRO=y, GNU Make uses the system or package distribution
+of Cairo and FreeType. Visual Studio also links Cairo and Pixman from
+the EXTK checkout. See cairo-1.16.0/COPYING and pixman-0.40.0/COPYING.
 
 FreeType 2.10.1
 Portions of this software are copyright (C) 1996-2019 The FreeType

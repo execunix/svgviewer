@@ -8,6 +8,7 @@
 
 #include "svgpath.h"
 #include "svgxml.h"
+#include <string_view>
 
 namespace Drawing {
 
@@ -73,14 +74,14 @@ struct Document {
     Matrix viewport; // User units to document pixels, before the root transform.
 };
 
-void applyStyle(std::unordered_map<std::string, std::string>& attributes, const std::string& style);
-bool validColor(const std::string& text);
+void applyStyle(std::unordered_map<std::string, std::string>& attributes, std::string_view style);
+bool validColor(std::string_view text);
 bool hitTest(const Shape& shape, Point p, double zoom);
-bool parse(const std::string& svg, double width, double height, Document& drawing);
+bool parse(std::string_view svg, double width, double height, Document& drawing);
 bool parse(const SvgXml::Node& root, double width, double height, Document& drawing, bool strict);
 std::string officeDrawing(const Document& drawing);
 std::string openDrawing(const Document& drawing);
-std::string escape(const std::string& text);
+std::string escape(std::string_view text);
 
 } // namespace Drawing
 

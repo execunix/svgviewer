@@ -45,7 +45,12 @@ public:
         return rows;
     }
 
-    void populate(std::vector<std::string> names, const std::string& current) {
+    std::string_view nameAt(int32 index) const noexcept {
+        if (index < 0 || index >= getItemCount()) return {};
+        return list[index];
+    }
+
+    void populate(std::vector<std::string> names, std::string_view current) {
         // Store rows directly because a filename may contain the '|' separator.
         list = std::move(names);
         const auto found = std::find(list.begin(), list.end(), current);
@@ -58,12 +63,13 @@ WgtOpen::~WgtOpen() {
     if (layer) layer->destroy();
 }
 
-bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
+bool WgtOpen::show(ExWindow* window, std::string_view currentPath,
                    std::function<void(const std::string&)> onOpen, bool saveAs) {
     if (!window || active()) return false;
+    if (!ExPath::currentDirectory(directory)) return false;
     saving = saveAs;
     confirming = false;
-    suggested = saving ? exBaseName(currentPath) : "";
+    suggested = saving ? ExPath::baseName(currentPath) : std::string_view{};
     layer = ExDialog::createBackdrop(window, 0x99080B0FU);
     if (!layer) return false;
     panel = ExPanel::create(layer);
@@ -76,18 +82,18 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     title->setFontSize(Ui::font());
     up = control<ExXmlButton>(panel, "up", Button);
     up->setText("Up");
-    up->on(ExEvent::Click, [this](ExBasic&, int32) { browse(exDirName(directory)); });
+    up->on(ExEvent::Click, [this](ExBasic&, int32) { browse(std::string(ExPath::dirName(directory))); });
     path = control<ExTextField>(panel, "path", Inset);
     path->setPlaceholder("File or folder path");
     files = control<FileList>(panel, "files", Inset);
     files->setItemHeight(Ui::px(32));
     files->on(ExEvent::Change, [this](ExBasic&, int32 index) {
         lastClick = {};
-        path->setValue(exJoinPath(directory, files->getItem(index)));
+        path->setText(ExPath::join(directory, files->nameAt(index)));
         notify(saving ? "Enter to select this location" : "Enter to open");
     });
     files->on(ExEvent::Click, [this](ExBasic&, int32 index) {
-        path->setValue(exJoinPath(directory, files->getItem(index)));
+        path->setText(ExPath::join(directory, files->nameAt(index)));
         const auto now = Clock::now();
         const bool twice = now - lastClick < std::chrono::milliseconds(450);
         lastClick = now;
@@ -105,12 +111,11 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     layout(window->area.w, window->area.h);
 
     std::error_code ec;
-    directory = exCurrentDir();
-    const auto initial = exJoinPath(directory, currentPath);
+    const auto initial = ExPath::join(directory, currentPath);
     if (currentPath.empty() || fs::is_directory(fs::u8path(initial), ec)) {
         browse(currentPath.empty() ? directory : initial);
     } else {
-        browse(exDirName(initial), exBaseName(initial));
+        browse(std::string(ExPath::dirName(initial)), ExPath::baseName(initial));
     }
     if (layer->open(saving ? static_cast<ExWidget*>(path) : files, [this, onOpen = std::move(onOpen)](bool accepted) {
             auto* dialog = std::exchange(layer, nullptr);
@@ -126,7 +131,7 @@ bool WgtOpen::show(ExWindow* window, const std::string& currentPath,
     return false;
 }
 
-bool WgtOpen::confirm(ExWindow* window, Confirm action, const std::string& description,
+bool WgtOpen::confirm(ExWindow* window, Confirm action, std::string_view description,
                       std::function<void()> onAccept) {
     if (!window || active()) return false;
     layer = ExDialog::createBackdrop(window, 0x99080B0FU);
@@ -179,17 +184,17 @@ void WgtOpen::layout(int width, int height) {
     message->setGeometry(px(18), h - px(82), w - px(36), px(24));
 }
 
-void WgtOpen::notify(const char* text, bool error) {
+void WgtOpen::notify(std::string_view text, bool error) {
     message->setFg(error ? 0xFFFF9898U : Muted);
     message->setText(text);
 }
 
-void WgtOpen::browse(const std::string& folder, const std::string& selected) {
-    const auto target = exAbsolutePath(folder);
+void WgtOpen::browse(const std::string& folder, std::string_view selected) {
+    const auto target = ExPath::absolute(folder);
     std::vector<FileRow> entries;
     std::string error;
     if (!listSvgFolder(target, entries, error)) {
-        notify(error.c_str(), true);
+        notify(error, true);
         return;
     }
     std::vector<std::string> rows;
@@ -199,15 +204,15 @@ void WgtOpen::browse(const std::string& folder, const std::string& selected) {
         rows.push_back(std::move(entry.name));
     }
     directory = target;
-    up->setEnabled(directory != exDirName(directory));
+    up->setEnabled(directory != ExPath::dirName(directory));
     lastClick = {};
     files->populate(std::move(rows), selected);
     if (saving) {
-        path->setValue(exJoinPath(directory, suggested));
+        path->setText(ExPath::join(directory, suggested));
         notify("Choose a folder and enter an .svg filename.");
         return;
     }
-    path->setValue(files->getSelected() < 0 ? directory : exJoinPath(directory, selected));
+    path->setText(files->getSelected() < 0 ? directory : ExPath::join(directory, selected));
     notify(files->getItemCount() ? "Ctrl+L  Edit path     Alt+Up  Parent folder" : "No folders or SVG files.");
 }
 
@@ -216,14 +221,14 @@ void WgtOpen::submit() {
         notify("Enter a path or select an SVG file.", true);
         return;
     }
-    const auto target = exJoinPath(directory, path->getText());
+    const auto target = ExPath::join(directory, path->getText());
     std::error_code ec;
     const auto file = fs::u8path(target);
     if (fs::is_directory(file, ec)) {
         browse(target);
         layer->getWindow()->giveFocus(files);
     } else if (saving) {
-        if (!svgName(target) || file.extension().u8string().size() != 4) {
+        if (!svgName(target, false)) {
             notify("Use an .svg filename.", true);
             return;
         }
@@ -232,10 +237,10 @@ void WgtOpen::submit() {
             notify("Choose an existing destination folder.", true);
             return;
         }
-        path->setValue((parent / file.filename()).u8string());
+        path->setText((parent / file.filename()).u8string());
         layer->accept();
     } else if (fs::is_regular_file(file, ec) && svgName(target)) {
-        path->setValue(target);
+        path->setText(target);
         layer->accept();
     } else {
         notify("Choose an existing .svg or .svgz file.", true);
@@ -272,7 +277,7 @@ bool WgtOpen::key(ExMsg& msg) {
         window->giveFocus(path);
         path->selectAll();
     } else if ((vk == VK_UP && alt) || (vk == VK_BACK && focus == files)) {
-        browse(exDirName(directory));
+        browse(std::string(ExPath::dirName(directory)));
     } else if (vk == VK_RETURN && (focus == files || focus == path)) {
         submit();
     } else if (!ctrl && !alt) {

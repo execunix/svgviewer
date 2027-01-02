@@ -63,6 +63,7 @@
     <ClInclude Include="..\..\appsvgviewer\src\input.h" />
     <ClInclude Include="..\..\appsvgviewer\src\lcdout.h" />
     <ClInclude Include="..\..\appsvgviewer\src\res.h" />
+    <ClInclude Include="..\..\appsvgviewer\src\draw.h" />
     <ClInclude Include="..\..\appsvgviewer\src\drawing.h" />
     <ClInclude Include="..\..\appsvgviewer\src\editor.h" />
     <ClInclude Include="..\..\appsvgviewer\src\svgpath.h" />
@@ -82,13 +83,22 @@
     <None Include="..\..\..\extk\extk-1.2\appdemo\res\font\NanumGothicBold.ttf" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\libexux\libexux.vcxproj">
-      <Project>{8CB57ABC-4DD4-4038-9007-F20FE12EFD72}</Project>
+    <ProjectReference Include="..\..\..\extk\extk-1.2\build-vs2022\libexux\libexux.vcxproj">
+      <Project>{38F34A8F-8ABD-45BD-8F99-919AFF2A81E6}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
     <ProjectReference Include="..\..\..\extk\extk-1.2\build-vs2022\libex2\libex2.vcxproj">
       <Project>{E432E305-55C1-4D55-82C2-81D9E1424D6B}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CONF_CAIRO)'=='y'">
+    <ClInclude Include="..\..\..\extk\extk-1.2\appcommon\appgl.h" />
+    <ClCompile Include="..\..\..\extk\extk-1.2\appcommon\appgl.cpp" />
+    <ProjectReference Include="..\..\..\extk\extk-1.2\build-vs2022\libcairo\libcairo.vcxproj">
+      <Project>{AE2D85F9-A52A-4FAA-B28E-70A73C4D9BE1}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>

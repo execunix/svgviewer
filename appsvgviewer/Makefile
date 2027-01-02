@@ -7,7 +7,7 @@ CONF_X11 ?= y
 TEST_NAMES := files_test view_test
 include viewer.mk
 
-TOOLKIT := $(OUTDIR)/libextk$(CONF)$(MACH).a
+TOOLKIT := $(OUTDIR)/libexux$(CONF)$(MACH).a
 DFLAG += $(if $(filter _a64 _arm,$(MACH)),-DSTDCPP_EABI)
 ifeq ($(CONF_X11),y)
 DFLAG += -DCONF_X11
@@ -17,10 +17,10 @@ LIBS += -licuuc -lpthread -lm
 
 # EXTK passes these include paths to its core build in a different directory.
 # Use its configured header roots and the bundled codecs, keeping the SDK sysroot.
-.PHONY: force-libextk
-$(TOOLKIT): force-libextk
+.PHONY: force-libexux
+$(TOOLKIT): force-libexux
 	$(MAKE) -C $(TOPDIR)/libex2/exux target-ar CONF_X11=$(CONF_X11) \
-	    CONF_IMAGE_JPEG=$(CONF_IMAGE_JPEG) OUTDIR="$(OUTDIR)" \
+	    CONF_IMM_JPEG=$(CONF_IMM_JPEG) OUTDIR="$(OUTDIR)" \
 	    INCS="$(EXUX_INCS) $(SUPPORT_INCS)"
 
 $(GUI_TARGETS): $(TOOLKIT)

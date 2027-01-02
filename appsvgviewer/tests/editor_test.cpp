@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <string_view>
 
 namespace {
 
@@ -132,12 +133,37 @@ void sourcePreservation() {
     ed.select(0);
     check(ed.setProperty("opacity", "0") && ed.selected(0) && ed.setProperty("opacity", "1"),
           "restore invisible object");
-    check(doc.setXml("<svg><g id='g'><rect id='tile' width='20' height='20'/>"
+    check(doc.setXml("<svg><defs><rect id='tile-copy' width='3' height='4'/></defs><g id='g'>"
+                     "<linearGradient id='tile-background-paint'><stop stop-color='red'/></linearGradient>"
+                     "<rect id='tile' fill='url(#tile-background-paint)' width='20' height='20'/>"
                      "<use href='#tile' x='30'/></g></svg>", error), "reference inside group");
     ed.reset();
     ed.select(0);
-    check(ed.duplicate() && doc.xml().find("#tile-copy") != std::string::npos &&
+    check(ed.duplicate() && doc.xml().find("href='#tile-copy2'") != std::string::npos &&
+          doc.xml().find("url(#tile-background-paint-copy)") != std::string::npos &&
           ed.drawing().shapes.size() == 4 && ed.selection().size() == 2, "clone internal references");
+}
+
+void propertyViews() {
+    SvgDoc doc;
+    std::string error;
+    check(doc.setXml("<svg><style>text{fill:black}</style><text transform='scale(2)'>A</text></svg>", error),
+          "text with stylesheet");
+    SvgEditor ed(doc);
+    ed.select(0);
+    constexpr std::string_view size = "font-size:189";
+    check(ed.setProperty(size.substr(0, 9), size.substr(10, 2)) &&
+          nearValue(ed.drawing().shapes.front().fontSize, 18), "bounded number in transformed text");
+    std::string family = "Example & Company;ignored";
+    check(ed.setProperty("font-family", std::string_view(family).substr(0, family.find(';'))),
+          "append a bounded CSS property");
+    family.clear();
+    check(ed.undo() && ed.redo() && ed.drawing().shapes.front().family == "Example & Company" &&
+          doc.xml().find("font-family:Example &amp; Company") != std::string::npos, "history owns escaped property");
+    check(!ed.setProperty("font-size", {}) && !ed.error().empty(), "reject an empty view");
+    const auto reason = ed.error();
+    check(ed.setProperty("text", ed.error()) && ed.drawing().shapes.front().text == reason,
+          "consume borrowed text before clearing the editor message");
 }
 
 void referencesAndSave() {
@@ -174,6 +200,7 @@ int main() {
     transformedDocument();
     objects();
     sourcePreservation();
+    propertyViews();
     referencesAndSave();
     std::puts("editor_test: passed");
 }

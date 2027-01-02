@@ -4,6 +4,7 @@
  */
 
 #include "svgdoc.h"
+#include "files.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -14,16 +15,14 @@ bool SvgDoc::saveAs(const std::string& path, std::string& error) {
         error = "No SVG loaded.";
         return false;
     }
-    auto target = fs::u8path(path);
-    auto ext = target.extension().u8string();
-    for (auto& ch : ext) if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
-    if (ext != ".svg") {
+    if (!svgName(path, false)) {
         error = "Use an .svg filename for the edited document.";
         return false;
     }
 
     // Stage beside the destination so replacement cannot leave a truncated SVG.
     // Creating a private directory also prevents collisions with existing files.
+    const auto target = fs::u8path(path);
     std::error_code ec;
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto staging = target.parent_path() / (".svgviewer-" + std::to_string(stamp));

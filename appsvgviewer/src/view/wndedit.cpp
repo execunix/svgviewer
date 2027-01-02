@@ -15,12 +15,14 @@ void WndMain::updateTabs() {
     std::vector<std::string> paths;
     for (const auto& page : pages) {
         const auto& path = page->doc.path();
-        paths.push_back(page->editor.modified() ? exJoinPath(exDirName(path), "* " + exBaseName(path)) : path);
+        paths.push_back(page->editor.modified()
+            ? ExPath::join(ExPath::dirName(path), "* " + std::string(ExPath::baseName(path)))
+            : path);
     }
     tabs.setTabs(paths, active);
     tabs.damage();
     dirtyTab = active >= 0 && pages[active]->editor.modified();
-    filename = (dirtyTab ? "* " : "") + exBaseName(svg.document().path());
+    filename = (dirtyTab ? "* " : "") + std::string(ExPath::baseName(svg.document().path()));
     if (getHwnd() != None) setTitle(active >= 0 ? filename + " - SVG Viewer" : "SVG Viewer");
 }
 

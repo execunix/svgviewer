@@ -5,32 +5,32 @@
 
 #include "wgtsvg.h"
 #include "res.h"
-#include <exglapi.h>
+#include <exgl.h>
 #include <algorithm>
 #include <cmath>
 
 namespace {
 
-void paintPaper(exgl_t* cr, WgtSvg::Paper paper, double x, double y, double w, double h) {
+void paintPaper(ExglCtx& gc, WgtSvg::Paper paper, double x, double y, double w, double h) {
     // Paint only the visible part, even at high zoom.
     for (int i = 9; i > 0; --i) {
-        Ui::color(cr, 0, .035);
-        exgl_rectangle(cr, x - i, y - i + 3, w + i * 2, h + i * 2);
-        exgl_fill(cr);
+        Ui::color(gc, 0, .035);
+        gc.rectangle(x - i, y - i + 3, w + i * 2, h + i * 2);
+        gc.fill();
     }
-    exgl_rectangle(cr, x, y, w, h);
-    exgl_clip(cr);
-    Ui::color(cr, paper == WgtSvg::Paper::Dark ? 0x303640 : 0xffffff);
-    exgl_paint(cr);
+    gc.rectangle(x, y, w, h);
+    gc.clip();
+    Ui::color(gc, paper == WgtSvg::Paper::Dark ? 0x303640 : 0xffffff);
+    gc.paint();
     if (paper != WgtSvg::Paper::Grid) return;
     double left, top, right, bottom;
-    exgl_clip_extents(cr, &left, &top, &right, &bottom);
-    Ui::color(cr, 0xdde2e8);
+    gc.clipExtents(left, top, right, bottom);
+    Ui::color(gc, 0xdde2e8);
     for (int row = int(top) / 12; row * 12 < bottom; ++row) {
         for (int col = int(left) / 12; col * 12 < right; ++col) {
             if ((row + col) % 2) {
-                exgl_rectangle(cr, col * 12, row * 12, 12, 12);
-                exgl_fill(cr);
+                gc.rectangle(col * 12, row * 12, 12, 12);
+                gc.fill();
             }
         }
     }
@@ -170,48 +170,109 @@ uint32 WgtSvg::onInput(ExWidget*, ExCbInfo* info) {
 
 bool WgtSvg::prepare(std::string& error) {
     if (!dirty) return true;
-    if (!image || exgl_image_surface_get_width(image.get()) != area.w ||
-        exgl_image_surface_get_height(image.get()) != area.h) {
-        image.reset(exgl_image_surface_create(EXGL_FORMAT_ARGB32, area.w, area.h));
+    if (!page->doc.valid()) {
+        dirty = false;
+        return true;
     }
-    const std::unique_ptr<exgl_t, decltype(&exgl_destroy)> context(exgl_create(image.get()), exgl_destroy);
-    exgl_t* const cr = context.get();
-    if (!cr) {
+    if (!viewport.ensureSize(area.w, area.h)) {
         error = "Cannot allocate the SVG viewport.";
         return false;
     }
-    Ui::color(cr, Ui::Workspace);
-    exgl_paint(cr);
-    if (page->doc.valid()) {
-        const double w = page->doc.width() * page->zoomLevel, h = page->doc.height() * page->zoomLevel;
-        const auto [x, y] = origin();
-        paintPaper(cr, background, x, y, w, h);
-        exgl_translate(cr, x, y);
-        exgl_scale(cr, page->zoomLevel, page->zoomLevel);
-        if (!page->doc.render(cr, error)) return false;
-    } else {
-        Ui::label(cr, "Open an SVG", 0, area.h / 2 - Ui::px(16), area.w, Ui::Ink, true, true);
-        Ui::label(cr, "Select a file in Explorer or press Ctrl+O", 0, area.h / 2 + Ui::px(14),
-                  area.w, Ui::Muted, false, true);
-    }
-    if (exgl_status(cr) != EXGL_STATUS_SUCCESS) {
-        error = exgl_status_to_string(exgl_status(cr));
+#if CONF_CAIRO
+    // The document renderer writes EXGL pixels. Cairo reuses this canvas as a source.
+    if (!viewport.prepare<AppGl>()) {
+        error = "Cannot prepare the Cairo viewport.";
         return false;
     }
+    auto* const surface = cairo_get_target(viewport.gc<AppGl>());
+    cairo_surface_flush(surface);
+    ExglSurface::markDirty(&viewport.fbo);
+#endif
+    ExglCtx& gc = viewport.gc();
+    if (!gc.saveDraw()) {
+        error = "Cannot save the viewport drawing state.";
+        return false;
+    }
+    bool ok = true;
+    try {
+        gc.identityMatrix();
+        gc.clip(nullptr);
+        Ui::color(gc, Ui::Workspace);
+        gc.paint();
+        const double w = page->doc.width() * page->zoomLevel, h = page->doc.height() * page->zoomLevel;
+        const auto [x, y] = origin();
+        paintPaper(gc, background, x, y, w, h);
+        gc.translate(x, y);
+        gc.scale(page->zoomLevel, page->zoomLevel);
+        ok = page->doc.render(&gc, error);
+        if (gc.status() != ExglStatus::Ok) {
+            error = exglStatusToString(gc.status());
+            ok = false;
+        }
+    } catch (...) {
+        gc.restoreDraw();
+#if CONF_CAIRO
+        cairo_surface_mark_dirty(surface);
+#endif
+        throw;
+    }
+    gc.restoreDraw();
+#if CONF_CAIRO
+    cairo_surface_mark_dirty(surface);
+#endif
+    if (!ok) return false;
     dirty = false;
     return true;
 }
 
 void WgtSvg::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* damage) {
-    if (!image) return;
+    if (dirty) return;
     const auto bounds = widget->calcRect();
-    Exgl gl(canvas, damage);
-    exgl_set_source_surface(gl, image.get(), bounds.x, bounds.y);
-    exgl_paint(gl);
-    if (editing()) {
-        exgl_rectangle(gl, bounds.x, bounds.y, bounds.w, bounds.h);
-        exgl_clip(gl);
-        exgl_translate(gl, bounds.x, bounds.y);
-        drawEdit(gl);
+#if CONF_CAIRO
+    if (!canvas->prepare<AppGl>()) return;
+    AppGl& gc = canvas->gc<AppGl>();
+    if (!gc.saveDraw()) return;
+    cairo_identity_matrix(gc);
+#else
+    if (!canvas->isReady()) return;
+    ExglCtx& gc = canvas->gc();
+    if (!gc.saveDraw()) return;
+    // Blitting a prepared page needs no additional save. Labels and overlays can need one.
+    if (gc.depth == ExglCtx::SaveCapacity && (!page->doc.valid() || editing())) return gc.restoreDraw();
+    gc.identityMatrix();
+#endif
+    gc.clip(damage);
+    try {
+        if (!page->doc.valid()) {
+            const int middle = bounds.y + bounds.h / 2;
+            Ui::box(gc, bounds.x, bounds.y, bounds.w, bounds.h, 0, Ui::Workspace);
+            Ui::label(gc, "Open an SVG", bounds.x, middle - Ui::px(16), bounds.w, Ui::Ink, true, true);
+            Ui::label(gc, "Select a file in Explorer or press Ctrl+O", bounds.x, middle + Ui::px(14),
+                      bounds.w, Ui::Muted, false, true);
+            return gc.restoreDraw();
+        }
+#if CONF_CAIRO
+        cairo_set_source_surface(gc, cairo_get_target(viewport.gc<AppGl>()), bounds.x, bounds.y);
+        cairo_rectangle(gc, bounds.x, bounds.y, bounds.w, bounds.h);
+        cairo_fill(gc);
+#else
+        gc.drawImage(viewport.fbo, bounds.x, bounds.y, bounds.w, bounds.h);
+#endif
+        if (editing()) {
+#if CONF_CAIRO
+            cairo_rectangle(gc, bounds.x, bounds.y, bounds.w, bounds.h);
+            cairo_clip(gc);
+            cairo_translate(gc, bounds.x, bounds.y);
+#else
+            gc.rectangle(bounds.x, bounds.y, bounds.w, bounds.h);
+            gc.clip();
+            gc.translate(bounds.x, bounds.y);
+#endif
+            drawEdit(gc);
+        }
+    } catch (...) {
+        gc.restoreDraw();
+        throw;
     }
+    gc.restoreDraw();
 }

@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <string_view>
 
 namespace {
 
@@ -22,6 +23,15 @@ void check(bool ok, const char* what) {
 } // namespace
 
 int main() {
+    constexpr std::string_view name = u8"sub/.hidden/\uadf8\ub9bc.SvGz.extra";
+    const auto compressed = name.substr(0, name.rfind('.'));
+    const auto plain = compressed.substr(0, compressed.size() - 1);
+    check(svgName(plain) && svgName(plain, false), "open and save bounded SVG names");
+    check(svgName(compressed) && !svgName(compressed, false), "open SVGZ but save only SVG");
+    check(svgName(".hidden.SVG") && !svgName(".svg") && !svgName("sub/.SVGZ"), "hidden file extensions");
+    check(!svgName({}) && !svgName(name) && !svgName("a.svg/") && !svgName("a.svg/b") &&
+          !svgName("a.sv") && !svgName("a.svgx"), "reject missing and invalid extensions");
+
     namespace fs = std::filesystem;
     std::string dir = (fs::temp_directory_path() / "tree-XXXXXX").string();
     check(mkdtemp(dir.data()) != nullptr, "creating test directory");

@@ -5,6 +5,7 @@
 
 #include "files.h"
 #include <exiconv.h>
+#include <explat.h>
 
 #include <algorithm>
 #include <cctype>
@@ -53,10 +54,12 @@ bool equalName(const std::string& a, const std::string& b) {
 
 } // namespace
 
-bool svgName(const std::string& path) {
-    auto ext = fs::u8path(path).extension().u8string();
-    for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return ext == ".svg" || ext == ".svgz";
+bool svgName(std::string_view path, bool allowCompressed) noexcept {
+    const auto ext = ExPath::extension(path);
+    if (ext.size() != 3 && !(allowCompressed && ext.size() == 4)) return false;
+    return std::equal(ext.begin(), ext.end(), "svgz", [](unsigned char c, char expected) {
+        return std::tolower(c) == expected;
+    });
 }
 
 bool listSvgFolder(const std::string& folder, std::vector<FileRow>& rows, std::string& error) {
@@ -184,12 +187,13 @@ int FileTree::reveal(const std::string& path, std::string& error) {
 bool FileTree::refresh(std::string& error) {
     error.clear();
     if (visible.empty() || !visible.front().expanded) return true;
-    std::unordered_set<std::string> expanded;
+    FileTree next;
+    // The views borrow the old rows, which move to next at the final swap.
+    std::unordered_set<std::string_view> expanded;
     for (const auto& row : visible) {
         if (row.expanded) expanded.insert(row.path);
     }
     // Only reopen previously expanded folders. A failed scan keeps the old listing.
-    FileTree next;
     next.cwd = cwd;
     next.visible.push_back(visible.front());
     next.visible.front().expanded = false;

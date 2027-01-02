@@ -95,7 +95,7 @@ bool WndMain::start(bool interactive) {
 }
 
 bool WndMain::load(const std::string& file) {
-    const std::string path = exAbsolutePath(file);
+    const std::string path = ExPath::absolute(file);
     for (int i = 0; i < tabCount(); ++i) {
         if (pages[i]->doc.path() == path) {
             selectTab(i, false);
@@ -135,7 +135,7 @@ void WndMain::closeTab(int index, bool discard) {
     properties.finish();
     if (!discard && pages[index]->editor.modified()) {
         picker.confirm(this, WgtOpen::Confirm::Discard,
-                       "Close " + exBaseName(pages[index]->doc.path()) + "?",
+                       "Close " + std::string(ExPath::baseName(pages[index]->doc.path())) + "?",
                        [this, index] { closeTab(index, true); });
         return;
     }
@@ -157,7 +157,7 @@ bool WndMain::drawFrame(ExRegion& painted) {
 
 bool WndMain::snapshot(const std::string& path) {
     ExRegion painted;
-    return drawFrame(painted) && canvas->gc.savePng(path.c_str());
+    return drawFrame(painted) && canvas->fbo.savePng(path.c_str());
 }
 
 void WndMain::fail(const std::string& reason) {
@@ -314,7 +314,7 @@ void WndMain::command(Action action, bool shapesOnly) {
     case Reload:
         if (pages[active]->editor.modified()) {
             picker.confirm(this, WgtOpen::Confirm::Discard,
-                           "Reload " + exBaseName(svg.document().path()) + " from disk?", [this] { reload(); });
+                           "Reload " + std::string(ExPath::baseName(svg.document().path())) + " from disk?", [this] { reload(); });
         } else reload();
         return;
     case Smaller: svg.zoom(.8, center.x, center.y); break;

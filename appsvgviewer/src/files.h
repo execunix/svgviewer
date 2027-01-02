@@ -7,6 +7,7 @@
 #define __files_h__
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct FileRow {
@@ -17,7 +18,7 @@ struct FileRow {
     bool expanded;
 };
 
-bool svgName(const std::string& path);
+bool svgName(std::string_view path, bool allowCompressed = true) noexcept;
 bool listSvgFolder(const std::string& folder, std::vector<FileRow>& rows, std::string& error);
 
 class FileTree {

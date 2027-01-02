@@ -49,32 +49,69 @@ std::array<Point, 9> handles(EditBox b) {
              {c.x, t >= 28 ? t - 22 : bottom + 22}}};
 }
 
-void segment(exgl_t* cr, Point a, Point b) {
-    exgl_move_to(cr, a.x, a.y);
-    exgl_line_to(cr, b.x, b.y);
-    exgl_stroke(cr);
+void segment(Ui::Context& gc, Point a, Point b) {
+#if CONF_CAIRO
+    cairo_move_to(gc, a.x, a.y);
+    cairo_line_to(gc, b.x, b.y);
+    cairo_stroke(gc);
+#else
+    gc.moveTo(a.x, a.y);
+    gc.lineTo(b.x, b.y);
+    gc.stroke();
+#endif
 }
 
-void handle(exgl_t* cr, Point p, bool round = false) {
+void cubic(Ui::Context& gc, Point from, Point a, Point b, Point end) {
+#if CONF_CAIRO
+    cairo_move_to(gc, from.x, from.y);
+    cairo_curve_to(gc, a.x, a.y, b.x, b.y, end.x, end.y);
+    cairo_stroke(gc);
+#else
+    gc.moveTo(from.x, from.y);
+    gc.curveTo(a.x, a.y, b.x, b.y, end.x, end.y);
+    gc.stroke();
+#endif
+}
+
+void handle(Ui::Context& gc, Point p, bool round = false) {
     const double x = std::round(p.x), y = std::round(p.y);
     const int r = round ? 5 : 4;
-    Ui::box(cr, x - r, y - r, 2 * r, 2 * r, round ? r : 1, Blue);
-    Ui::box(cr, x - r + 1, y - r + 1, 2 * r - 2, 2 * r - 2, round ? r - 1 : 0, 0xffffff);
+    Ui::box(gc, x - r, y - r, 2 * r, 2 * r, round ? r : 1, Blue);
+    Ui::box(gc, x - r + 1, y - r + 1, 2 * r - 2, 2 * r - 2, round ? r - 1 : 0, 0xffffff);
 }
 
-void frame(exgl_t* cr, EditBox box, bool marquee) {
-    exgl_rectangle(cr, std::round(box.x) + .5, std::round(box.y) + .5,
-                   std::round(box.w), std::round(box.h));
+void frame(Ui::Context& gc, EditBox box, bool marquee) {
+    const double x = std::round(box.x) + .5, y = std::round(box.y) + .5;
+    const double w = std::round(box.w), h = std::round(box.h);
+#if CONF_CAIRO
+    cairo_rectangle(gc, x, y, w, h);
+#else
+    gc.rectangle(x, y, w, h);
+#endif
     if (marquee) {
-        Ui::color(cr, Blue, .12);
-        exgl_fill_preserve(cr);
+        Ui::color(gc, Blue, .12);
+#if CONF_CAIRO
+        cairo_fill_preserve(gc);
+#else
+        gc.fillPreserve();
+#endif
     }
-    Ui::color(cr, 0xffffff, .7);
-    exgl_set_line_width(cr, 3);
-    exgl_stroke_preserve(cr);
-    Ui::color(cr, Blue);
-    exgl_set_line_width(cr, 1);
-    exgl_stroke(cr);
+    Ui::color(gc, 0xffffff, .7);
+#if CONF_CAIRO
+    cairo_set_line_width(gc, 3);
+    cairo_stroke_preserve(gc);
+#else
+    gc.setLineWidth(3);
+    gc.strokePreserve();
+#endif
+    Ui::color(gc, Blue);
+#if CONF_CAIRO
+    cairo_set_line_width(gc, 1);
+    cairo_stroke(gc);
+#else
+    gc.setLineWidth(1);
+    gc.stroke();
+#endif
 }
 
 Point node(const Drawing::PathCommand& c, int part) {
@@ -84,7 +121,7 @@ Point node(const Drawing::PathCommand& c, int part) {
 // Flush each segment separately. Even a single editable path may exceed
 // the fixed EXGL path buffer, and a cubic can emit twelve vertices.
 template<class Map>
-void trace(exgl_t* cr, const Shape& s, Map map, bool controls) {
+void trace(Ui::Context& gc, const Shape& s, Map map, bool controls) {
     Point previous{}, first{};
     for (size_t i = 0; i < s.path.size(); ++i) {
         const char type = s.path[i].type;
@@ -93,38 +130,47 @@ void trace(exgl_t* cr, const Shape& s, Map map, bool controls) {
         else if (type == 'C') {
             const auto a = map(i, 1), b = map(i, 2);
             if (controls) {
-                Ui::color(cr, 0x637b96);
-                segment(cr, previous, a);
-                segment(cr, b, end);
-                handle(cr, a, true);
-                handle(cr, b, true);
+                Ui::color(gc, 0x637b96);
+                segment(gc, previous, a);
+                segment(gc, b, end);
+                handle(gc, a, true);
+                handle(gc, b, true);
             }
-            Ui::color(cr, Blue);
-            exgl_move_to(cr, previous.x, previous.y);
-            exgl_curve_to(cr, a.x, a.y, b.x, b.y, end.x, end.y);
-            exgl_stroke(cr);
+            Ui::color(gc, Blue);
+            cubic(gc, previous, a, b, end);
         } else {
-            Ui::color(cr, Blue);
-            segment(cr, previous, end);
+            Ui::color(gc, Blue);
+            segment(gc, previous, end);
         }
         previous = end;
     }
     if (controls) {
         for (size_t i = 0; i < s.path.size(); ++i)
-            if (s.path[i].type != 'Z') handle(cr, map(i, 0));
+            if (s.path[i].type != 'Z') handle(gc, map(i, 0));
     }
 }
 
-void ellipse(exgl_t* cr, EditBox b) {
+void ellipse(Ui::Context& gc, EditBox b) {
     if (!b.w || !b.h) return;
     const auto c = center(b);
-    exgl_save(cr);
-    exgl_translate(cr, c.x, c.y);
-    exgl_scale(cr, b.w / 2, b.h / 2);
-    exgl_arc(cr, 0, 0, 1, 0, 360 * Radians);
-    exgl_close_path(cr);
-    exgl_restore(cr);
-    exgl_stroke(cr);
+    // Stroke after restoring the transform so the outline stays one pixel wide.
+#if CONF_CAIRO
+    cairo_save(gc);
+    cairo_translate(gc, c.x, c.y);
+    cairo_scale(gc, b.w / 2, b.h / 2);
+    cairo_arc(gc, 0, 0, 1, 0, 360 * Radians);
+    cairo_close_path(gc);
+    cairo_restore(gc);
+    cairo_stroke(gc);
+#else
+    gc.save();
+    gc.translate(c.x, c.y);
+    gc.scale(b.w / 2, b.h / 2);
+    gc.arc(0, 0, 1, 0, 360 * Radians);
+    gc.closePath();
+    gc.restore();
+    gc.stroke();
+#endif
 }
 
 } // namespace
@@ -307,22 +353,24 @@ void WgtSvg::endEdit() {
     if (text && onEditText) onEditText();
 }
 
-void WgtSvg::drawEdit(exgl_t* cr) const {
+void WgtSvg::drawEdit(Ui::Context& gc) const {
     const View view{origin(), scale()};
-    exgl_set_line_width(cr, 1);
-    Ui::color(cr, Blue);
+#if CONF_CAIRO
+    cairo_set_line_width(gc, 1);
+#else
+    gc.setLineWidth(1);
+#endif
+    Ui::color(gc, Blue);
     if (drag.moved && (drag.action == Gesture::Create || drag.action == Gesture::Marquee)) {
         const auto a = view.map(drag.from), b = view.map(drag.to);
         const auto box = between(a, b);
-        if (drag.action == Gesture::Marquee) frame(cr, box, true);
-        else if (tool() == EditTool::Line) segment(cr, a, b);
-        else if (tool() == EditTool::Ellipse) ellipse(cr, box);
+        if (drag.action == Gesture::Marquee) frame(gc, box, true);
+        else if (tool() == EditTool::Line) segment(gc, a, b);
+        else if (tool() == EditTool::Ellipse) ellipse(gc, box);
         else if (tool() == EditTool::Path) {
-            exgl_move_to(cr, a.x, a.y);
             const double step = (b.x - a.x) / 3;
-            exgl_curve_to(cr, a.x + step, a.y, b.x - step, b.y, b.x, b.y);
-            exgl_stroke(cr);
-        } else frame(cr, box, false);
+            cubic(gc, a, {a.x + step, a.y}, {b.x - step, b.y}, b);
+        } else frame(gc, box, false);
         return;
     }
     const auto& ed = page->editor;
@@ -337,16 +385,23 @@ void WgtSvg::drawEdit(exgl_t* cr) const {
             }
             return view.map(p);
         };
-        trace(cr, *s, map, true);
+        trace(gc, *s, map, true);
         return;
     }
 
     const EditBox b = view.box(drag.moved ? previewBox() : ed.bounds());
     if (drag.moved && drag.action == Gesture::Rotate) {
         const auto c = center(b);
-        exgl_translate(cr, c.x, c.y);
-        exgl_rotate(cr, rotation() * Radians);
-        exgl_translate(cr, -c.x, -c.y);
+        const double angle = rotation() * Radians;
+#if CONF_CAIRO
+        cairo_translate(gc, c.x, c.y);
+        cairo_rotate(gc, angle);
+        cairo_translate(gc, -c.x, -c.y);
+#else
+        gc.translate(c.x, c.y);
+        gc.rotate(angle);
+        gc.translate(-c.x, -c.y);
+#endif
     }
     if (drag.moved) {
         // Keep the cached page intact while dragging. Wireframes follow the
@@ -360,20 +415,25 @@ void WgtSvg::drawEdit(exgl_t* cr) const {
         for (const auto index : ed.selection()) {
             const auto& s = ed.drawing().shapes[index];
             if (!s.path.empty()) {
-                trace(cr, s, [&](size_t i, int part) { return map(node(s.path[i], part)); }, false);
+                trace(gc, s, [&](size_t i, int part) { return map(node(s.path[i], part)); }, false);
             } else {
                 const auto r = ed.bounds(index);
                 const auto p = map({r.x, r.y});
-                if (s.kind == Kind::Ellipse) ellipse(cr, {p.x, p.y, r.w * sx, r.h * sy});
+                if (s.kind == Kind::Ellipse) ellipse(gc, {p.x, p.y, r.w * sx, r.h * sy});
                 else if (ed.selection().size() > 1) {
-                    exgl_rectangle(cr, p.x, p.y, r.w * sx, r.h * sy);
-                    exgl_stroke(cr);
+#if CONF_CAIRO
+                    cairo_rectangle(gc, p.x, p.y, r.w * sx, r.h * sy);
+                    cairo_stroke(gc);
+#else
+                    gc.rectangle(p.x, p.y, r.w * sx, r.h * sy);
+                    gc.stroke();
+#endif
                 }
             }
         }
     }
-    frame(cr, b, false);
+    frame(gc, b, false);
     const auto points = handles(b);
-    segment(cr, points[Rotate].y < b.y ? points[1] : points[5], points[Rotate]);
-    for (int i = 0; i <= Rotate; ++i) handle(cr, points[i], i == Rotate);
+    segment(gc, points[Rotate].y < b.y ? points[1] : points[5], points[Rotate]);
+    for (int i = 0; i <= Rotate; ++i) handle(gc, points[i], i == Rotate);
 }

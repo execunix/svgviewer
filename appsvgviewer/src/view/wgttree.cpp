@@ -23,93 +23,133 @@ int indent(int depth) noexcept { return px(8) + depth * Ui::font(); }
 int iconOffset() noexcept { return Ui::font() / 2 + 1; }
 int labelOffset() noexcept { return iconOffset() + Ui::font() + px(3); }
 
-// Each icon occupies a font-sized square with one pixel above and below.
-void beginIcon(exgl_t* cr, int x, int top) {
-    exgl_save(cr);
-    exgl_translate(cr, x, top + 1);
-    exgl_scale(cr, Ui::iconScale(), Ui::iconScale());
-    exgl_set_line_width(cr, 1.);
-    exgl_set_line_cap(cr, EXGL_LINE_CAP_ROUND);
-    exgl_set_line_join(cr, EXGL_LINE_JOIN_ROUND);
-}
+enum class Icon { Home, Refresh, Collapse, Arrow, Folder, File };
 
-void drawActions(exgl_t* cr, int w, int hover) {
-    const int left = actionsLeft(w);
-    Ui::label(cr, "EXPLORER", px(6), treeRowHeight() / 2, left - px(8), Ui::Muted, true);
-    for (int i = 0; i < 3; ++i) {
-        const int x = left + i * actionWidth();
-        if (hover == GoHome - i) Ui::box(cr, x, 0, actionWidth(), treeRowHeight(), px(2), 0x393f49);
-        beginIcon(cr, x + (actionWidth() - Ui::font()) / 2, 0);
-        Ui::color(cr, Ui::Muted);
-        switch (GoHome - i) {
-        case GoHome:
-            exgl_move_to(cr, .5, 4.5);
-            exgl_line_to(cr, 5, .5);
-            exgl_line_to(cr, 9.5, 4.5);
-            exgl_move_to(cr, 1.5, 4);
-            exgl_line_to(cr, 1.5, 9.5);
-            exgl_line_to(cr, 8.5, 9.5);
-            exgl_line_to(cr, 8.5, 4);
-            break;
-        case Refresh:
-            exgl_arc(cr, 5, 5, 4.25, -.5, 4.45);
-            exgl_move_to(cr, 8.5, .5);
-            exgl_line_to(cr, 8.5, 3.5);
-            exgl_line_to(cr, 5.5, 3.5);
-            break;
-        case Collapse:
-            exgl_rectangle(cr, 2.5, 2.5, 7, 7);
-            exgl_move_to(cr, .5, 7);
-            exgl_line_to(cr, .5, .5);
-            exgl_line_to(cr, 7, .5);
-            exgl_move_to(cr, 4.5, 6);
-            exgl_line_to(cr, 7.5, 6);
-            break;
-        }
-        exgl_stroke(cr);
-        exgl_restore(cr);
+void drawIcon(Ui::Context& gc, Icon icon, int x, int top, bool expanded = false) {
+#if CONF_CAIRO
+    cairo_save(gc);
+    cairo_translate(gc, x, top + Ui::TreePadding);
+    cairo_scale(gc, Ui::iconScale(), Ui::iconScale());
+    cairo_set_line_width(gc, 1.);
+    cairo_set_line_cap(gc, CAIRO_LINE_CAP_ROUND);
+    cairo_set_line_join(gc, CAIRO_LINE_JOIN_ROUND);
+#else
+    gc.save();
+    gc.translate(x, top + Ui::TreePadding);
+    gc.scale(Ui::iconScale(), Ui::iconScale());
+    gc.setLineWidth(1.);
+    gc.setLineCap(ExglLineCap::Round);
+    gc.setLineJoin(ExglLineJoin::Round);
+#endif
+    Ui::color(gc, icon == Icon::File ? Ui::Accent : Ui::Muted);
+    switch (icon) {
+    case Icon::Home:
+#if CONF_CAIRO
+        cairo_move_to(gc, .5, 4.5);
+        cairo_line_to(gc, 5, .5);
+        cairo_line_to(gc, 9.5, 4.5);
+        cairo_move_to(gc, 1.5, 4);
+        cairo_line_to(gc, 1.5, 9.5);
+        cairo_line_to(gc, 8.5, 9.5);
+        cairo_line_to(gc, 8.5, 4);
+#else
+        gc.moveTo(.5, 4.5);
+        gc.lineTo(5, .5);
+        gc.lineTo(9.5, 4.5);
+        gc.moveTo(1.5, 4);
+        gc.lineTo(1.5, 9.5);
+        gc.lineTo(8.5, 9.5);
+        gc.lineTo(8.5, 4);
+#endif
+        break;
+    case Icon::Refresh:
+#if CONF_CAIRO
+        cairo_arc(gc, 5, 5, 4.25, -.5, 4.45);
+        cairo_move_to(gc, 8.5, .5);
+        cairo_line_to(gc, 8.5, 3.5);
+        cairo_line_to(gc, 5.5, 3.5);
+#else
+        gc.arc(5, 5, 4.25, -.5, 4.45);
+        gc.moveTo(8.5, .5);
+        gc.lineTo(8.5, 3.5);
+        gc.lineTo(5.5, 3.5);
+#endif
+        break;
+    case Icon::Collapse:
+#if CONF_CAIRO
+        cairo_rectangle(gc, 2.5, 2.5, 7, 7);
+        cairo_move_to(gc, .5, 7);
+        cairo_line_to(gc, .5, .5);
+        cairo_line_to(gc, 7, .5);
+        cairo_move_to(gc, 4.5, 6);
+        cairo_line_to(gc, 7.5, 6);
+#else
+        gc.rectangle(2.5, 2.5, 7, 7);
+        gc.moveTo(.5, 7);
+        gc.lineTo(.5, .5);
+        gc.lineTo(7, .5);
+        gc.moveTo(4.5, 6);
+        gc.lineTo(7.5, 6);
+#endif
+        break;
+    case Icon::Arrow:
+#if CONF_CAIRO
+        cairo_translate(gc, 5, 5);
+        if (expanded) cairo_rotate(gc, 1.5707963267948966);
+        cairo_move_to(gc, -1.5, -3);
+        cairo_line_to(gc, 1.5, 0);
+        cairo_line_to(gc, -1.5, 3);
+#else
+        gc.translate(5, 5);
+        if (expanded) gc.rotate(1.5707963267948966);
+        gc.moveTo(-1.5, -3);
+        gc.lineTo(1.5, 0);
+        gc.lineTo(-1.5, 3);
+#endif
+        break;
+    case Icon::Folder: {
+        const unsigned folder = expanded ? 0xf6cb82 : 0xcbab73;
+        Ui::box(gc, 0, 0, 5, 4, 1, folder);
+        Ui::box(gc, 0, 2, 10, 8, 1, folder);
+        Ui::box(gc, 0, 3, 10, 1, 0, 0xbb955b);
+        break;
     }
-}
-
-void drawIcon(exgl_t* cr, const FileRow& row, int x, int top) {
-    if (row.folder) {
-        beginIcon(cr, x - Ui::font() / 2, top);
-        Ui::color(cr, Ui::Muted);
-        exgl_translate(cr, 5, 5);
-        if (row.expanded) exgl_rotate(cr, 1.5707963267948966);
-        exgl_move_to(cr, -1.5, -3);
-        exgl_line_to(cr, 1.5, 0);
-        exgl_line_to(cr, -1.5, 3);
-        exgl_stroke(cr);
-        exgl_restore(cr);
+    case Icon::File:
+#if CONF_CAIRO
+        cairo_move_to(gc, 1.5, 8.5);
+        cairo_curve_to(gc, 2, 1, 8, 9, 8.5, 1.5);
+#else
+        gc.moveTo(1.5, 8.5);
+        gc.curveTo(2, 1, 8, 9, 8.5, 1.5);
+#endif
+        break;
     }
-    beginIcon(cr, x + iconOffset(), top);
-    if (row.folder) {
-        const unsigned folder = row.expanded ? 0xf6cb82 : 0xcbab73;
-        Ui::box(cr, 0, 0, 5, 4, 1, folder);
-        Ui::box(cr, 0, 2, 10, 8, 1, folder);
-        Ui::box(cr, 0, 3, 10, 1, 0, 0xbb955b);
-    } else {
-        Ui::color(cr, Ui::Accent);
-        exgl_move_to(cr, 1.5, 8.5);
-        exgl_curve_to(cr, 2, 1, 8, 9, 8.5, 1.5);
-        exgl_stroke(cr);
-        Ui::box(cr, 0, 7, 3, 3, .75, Ui::Accent);
-        Ui::box(cr, 7, 0, 3, 3, .75, Ui::Accent);
+#if CONF_CAIRO
+    if (icon != Icon::Folder) cairo_stroke(gc);
+#else
+    if (icon != Icon::Folder) gc.stroke();
+#endif
+    if (icon == Icon::File) {
+        Ui::box(gc, 0, 7, 3, 3, .75, Ui::Accent);
+        Ui::box(gc, 7, 0, 3, 3, .75, Ui::Accent);
     }
-    exgl_restore(cr);
+#if CONF_CAIRO
+    cairo_restore(gc);
+#else
+    gc.restore();
+#endif
 }
 
 } // namespace
 
 bool WgtTree::init(ExWindow* window, std::function<void(const std::string&)> onOpen) {
+    if (!ExPath::currentDirectory(workingDirectory)) return false;
     if (ExWidget::init(window, "Explorer", nullptr)) return false;
     setFlags(Ex_Selectable | Ex_FocusRender);
     setOpaque(true);
     open = std::move(onOpen);
     drawFunc = ExDrawFunc(this, &WgtTree::onDraw);
     addListener(this, &WgtTree::onInput, Ex_CbActivate);
-    workingDirectory = exCurrentDir();
     if (tree.init("/", error)) goToWorkingDirectory();
     return true;
 }
@@ -357,46 +397,79 @@ uint32 WgtTree::onInput(ExWidget*, ExCbInfo* info) {
 }
 
 void WgtTree::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* damage) {
-    Exgl gl(canvas, damage);
-    const auto r = widget->calcRect();
-    exgl_translate(gl, r.x, r.y);
-    Ui::box(gl, 0, 0, r.w, r.h, 0, Sidebar);
-    drawActions(gl, r.w, hover);
-
-    // Clip rows as a single viewport. The header, selection and scrollbars stay fixed.
-    exgl_save(gl);
-    exgl_rectangle(gl, 0, treeRowHeight(), viewWidth(), viewHeight());
-    exgl_clip(gl);
-    const int height = treeRowHeight();
-    for (int i = first; i < count() && i <= first + page(); ++i) {
-        const auto& row = tree.rows()[i];
-        const int top = treeRowHeight() + (i - first) * height;
-        const int middle = top + height / 2;
-        const bool selected = i == current;
-        if (selected || i == hover) {
-            Ui::box(gl, 0, top, viewWidth(), height, 0, selected ? 0x28423f : 0x2d333c);
-            if (selected) Ui::box(gl, 0, top, px(3), height, 0, Ui::Accent);
+#if CONF_CAIRO
+    if (!canvas->prepare<AppGl>()) return;
+    AppGl& gc = canvas->gc<AppGl>();
+    if (!gc.saveDraw()) return;
+    cairo_identity_matrix(gc);
+#else
+    if (!canvas->isReady()) return;
+    ExglCtx& gc = canvas->gc();
+    if (!gc.saveDraw()) return;
+    if (gc.depth == ExglCtx::SaveCapacity) return gc.restoreDraw();
+    gc.identityMatrix();
+#endif
+    gc.clip(damage);
+    try {
+        const auto r = widget->calcRect();
+#if CONF_CAIRO
+        cairo_translate(gc, r.x, r.y);
+#else
+        gc.translate(r.x, r.y);
+#endif
+        Ui::box(gc, 0, 0, r.w, r.h, 0, Sidebar);
+        const int height = treeRowHeight();
+        const int start = actionsLeft(r.w);
+        Ui::label(gc, "EXPLORER", px(6), height / 2, start - px(8), Ui::Muted, true);
+        constexpr Icon actions[] = {Icon::Home, Icon::Refresh, Icon::Collapse};
+        for (int i = 0; i < 3; ++i) {
+            const int x = start + i * actionWidth();
+            if (hover == GoHome - i) Ui::box(gc, x, 0, actionWidth(), height, px(2), 0x393f49);
+            drawIcon(gc, actions[i], x + (actionWidth() - Ui::font()) / 2, 0);
         }
-        const int x = indent(row.depth) - left;
-        for (int guide = indent(0) - left; guide < x && guide < viewWidth(); guide += Ui::font()) {
-            if (guide >= 0) Ui::box(gl, guide, top, 1, height, 0, 0x373d46);
-        }
-        drawIcon(gl, row, x, top);
-        const int label = x + labelOffset();
-        Ui::label(gl, row.name, label, middle, contentWidth - left - label,
-                  selected ? Ui::Accent : Ui::Ink, selected);
-    }
-    exgl_restore(gl);
 
-    if (!error.empty()) {
-        Ui::label(gl, error, px(6), treeRowHeight() + viewHeight() + height / 2, r.w - px(12), 0xffaaa2);
+        if (!error.empty()) {
+            Ui::label(gc, error, px(6), treeRowHeight() + viewHeight() + height / 2, r.w - px(12), 0xffaaa2);
+        }
+        if (horizontalLimit()) Ui::box(gc, 0, r.h - gutter(), r.w, gutter(), 0, Ui::Workspace);
+        for (const int axis : {Vertical, Horizontal}) {
+            const auto bar = thumb(axis);
+            if (!bar.w) continue;
+            const bool dragging = dragOffset >= 0 && pressed == axis && getWindow()->getCapture() == this;
+            const unsigned color = dragging ? Ui::Accent : hover == axis ? Ui::Muted : 0x535d69;
+            Ui::box(gc, bar.x, bar.y, bar.w, bar.h, px(3), color);
+        }
+
+        // Clip rows as a single viewport. The header, selection and scrollbars stay fixed.
+#if CONF_CAIRO
+        cairo_rectangle(gc, 0, height, viewWidth(), viewHeight());
+        cairo_clip(gc);
+#else
+        gc.rectangle(0, height, viewWidth(), viewHeight());
+        gc.clip();
+#endif
+        for (int i = first; i < count() && i <= first + page(); ++i) {
+            const auto& row = tree.rows()[i];
+            const int top = treeRowHeight() + (i - first) * height;
+            const int middle = top + height / 2;
+            const bool selected = i == current;
+            if (selected || i == hover) {
+                Ui::box(gc, 0, top, viewWidth(), height, 0, selected ? 0x28423f : 0x2d333c);
+                if (selected) Ui::box(gc, 0, top, px(3), height, 0, Ui::Accent);
+            }
+            const int x = indent(row.depth) - left;
+            for (int guide = indent(0) - left; guide < x && guide < viewWidth(); guide += Ui::font()) {
+                if (guide >= 0) Ui::box(gc, guide, top, 1, height, 0, 0x373d46);
+            }
+            if (row.folder) drawIcon(gc, Icon::Arrow, x - Ui::font() / 2, top, row.expanded);
+            drawIcon(gc, row.folder ? Icon::Folder : Icon::File, x + iconOffset(), top, row.expanded);
+            const int label = x + labelOffset();
+            Ui::label(gc, row.name, label, middle, contentWidth - left - label,
+                      selected ? Ui::Accent : Ui::Ink, selected);
+        }
+    } catch (...) {
+        gc.restoreDraw();
+        throw;
     }
-    if (horizontalLimit()) Ui::box(gl, 0, r.h - gutter(), r.w, gutter(), 0, Ui::Workspace);
-    for (const int axis : {Vertical, Horizontal}) {
-        const auto bar = thumb(axis);
-        if (!bar.w) continue;
-        const bool dragging = dragOffset >= 0 && pressed == axis && getWindow()->getCapture() == this;
-        const unsigned color = dragging ? Ui::Accent : hover == axis ? Ui::Muted : 0x535d69;
-        Ui::box(gl, bar.x, bar.y, bar.w, bar.h, px(3), color);
-    }
+    gc.restoreDraw();
 }

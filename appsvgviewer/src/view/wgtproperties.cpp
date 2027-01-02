@@ -26,9 +26,9 @@ std::string number(double value) {
     return {data, result.ptr};
 }
 
-bool numeric(const std::string& text, double& value) {
+bool numeric(std::string_view text, double& value) {
     const auto start = text.find_first_not_of(" \t");
-    if (start == std::string::npos) return false;
+    if (start == std::string_view::npos) return false;
     const char* end = text.data() + text.find_last_not_of(" \t") + 1;
     const char* begin = text.data() + start;
     if (*begin == '+' && (++begin == end || *begin == '-')) return false;
@@ -80,7 +80,7 @@ int WgtProperties::init(ExWindow* parent) {
         auto* input = fields[i] = ExTextField::create(this);
         setup(input, ids[i]);
         input->setBg(Inset);
-        input->onCommit = [this, i](const std::string& value) {
+        input->onCommit = [this, i](std::string_view value) {
             const auto field = static_cast<Field>(i);
             if (apply(field, value)) return true;
             // The window displays the editor's reason for a rejected change.
@@ -127,15 +127,15 @@ void WgtProperties::changed() {
     else refresh();
 }
 
-bool WgtProperties::apply(Field field, const std::string& value) {
+bool WgtProperties::apply(Field field, std::string_view value) {
     if (!editor || editor->selection().empty()) return false;
     const auto& id = fields[field]->getId();
     if (field == Text || field == Family) return editor->setProperty(id, value);
     if (field == Fill || field == Stroke) {
         if (value.empty()) return editor->setProperty(id, "none");
         if ((value.size() == 3 || value.size() == 6) &&
-            value.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos)
-            return editor->setProperty(id, "#" + value);
+            value.find_first_not_of("0123456789abcdefABCDEF") == std::string_view::npos)
+            return editor->setProperty(id, std::string("#").append(value));
         return editor->setProperty(id, value);
     }
     double n = 0;
@@ -172,7 +172,8 @@ void WgtProperties::refresh() {
         singleText = textStyle && ids.size() == 1;
         const auto show = [this](Field i, const std::string& value, bool different = false) {
             fields[i]->setPlaceholder(different ? "Mixed" : i == Text ? "Text content" : "");
-            fields[i]->setValue(different ? "" : value);
+            if (different) fields[i]->setText({});
+            else fields[i]->setText(value);
         };
         const auto box = editor->bounds();
         show(X, number(box.x));
@@ -329,79 +330,108 @@ bool WgtProperties::key(ExMsg& msg) {
 }
 
 void WgtProperties::onDraw(ExCanvas* canvas, const ExWgtRes* widget, const ExRegion* damage) {
-    Exgl gl(canvas, damage);
-    const auto rect = widget->calcRect();
-    exgl_translate(gl, rect.x, rect.y);
-    const int pad = px(14), width = rect.w - 2 * pad, right = rect.w - pad;
-    Ui::box(gl, 0, 0, rect.w, rect.h, 0, Ui::Panel);
-    Ui::box(gl, 0, 0, 1, rect.h, 0, Ui::Edge);
-    const int title = px(21) - offset;
-    Ui::label(gl, "Properties", pad, title, width, Ui::Ink, true);
-    Ui::box(gl, 0, px(42) - offset, rect.w, 1, 0, Ui::Edge);
-    if (!selected) {
-        const int x = rect.w / 2, y = px(93);
-        Ui::box(gl, x - px(19), y - px(13), px(38), px(26), px(3), 0x374b4c);
-        for (int dx : {-1, 1}) {
-            for (int dy : {-1, 1})
-                Ui::box(gl, x + dx * px(18) - px(3), y + dy * px(12) - px(3),
-                        px(6), px(6), 1, Ui::Accent);
+#if CONF_CAIRO
+    if (!canvas->prepare<AppGl>()) return;
+    AppGl& gc = canvas->gc<AppGl>();
+    if (!gc.saveDraw()) return;
+    cairo_identity_matrix(gc);
+#else
+    if (!canvas->isReady()) return;
+    ExglCtx& gc = canvas->gc();
+    if (!gc.saveDraw()) return;
+    if (gc.depth == ExglCtx::SaveCapacity) return gc.restoreDraw();
+    gc.identityMatrix();
+#endif
+    gc.clip(damage);
+    try {
+        const auto rect = widget->calcRect();
+#if CONF_CAIRO
+        cairo_translate(gc, rect.x, rect.y);
+#else
+        gc.translate(rect.x, rect.y);
+#endif
+        const int pad = px(14), width = rect.w - 2 * pad, right = rect.w - pad;
+        Ui::box(gc, 0, 0, rect.w, rect.h, 0, Ui::Panel);
+        Ui::box(gc, 0, 0, 1, rect.h, 0, Ui::Edge);
+        const int title = px(21) - offset;
+        Ui::label(gc, "Properties", pad, title, width, Ui::Ink, true);
+        Ui::box(gc, 0, px(42) - offset, rect.w, 1, 0, Ui::Edge);
+        if (!selected) {
+            const int x = rect.w / 2, y = px(93);
+            Ui::box(gc, x - px(19), y - px(13), px(38), px(26), px(3), 0x374b4c);
+            for (int dx : {-1, 1}) {
+                for (int dy : {-1, 1})
+                    Ui::box(gc, x + dx * px(18) - px(3), y + dy * px(12) - px(3),
+                            px(6), px(6), 1, Ui::Accent);
+            }
+            Ui::label(gc, "Select an object", pad, y + px(40), width, Ui::Ink, true, true);
+            Ui::label(gc, "to edit its properties.", pad, y + px(61), width, Ui::Muted, false, true);
+            return gc.restoreDraw();
         }
-        Ui::label(gl, "Select an object", pad, y + px(40), width, Ui::Ink, true, true);
-        Ui::label(gl, "to edit its properties.", pad, y + px(61), width, Ui::Muted, false, true);
-        return;
-    }
-    const std::string info = invalid == FieldCount ? description : "Invalid value";
-    const int badge = std::min(width - px(79), Ui::textWidth(info) + px(16));
-    if (badge > px(24)) {
-        Ui::box(gl, right - badge, title - px(11), badge, px(22), px(6), 0x303b40);
-        Ui::label(gl, info, right - badge + px(6), title, badge - px(12),
-                  invalid == FieldCount ? Ui::Accent : Error, false, true);
-    }
-    const auto section = [&](const char* name, Field first) {
-        const int y = fields[first]->area.y - px(19);
-        const int start = pad + Ui::textWidth(name, true) + px(10);
-        Ui::label(gl, name, pad, y, width, Ui::Ink, true);
-        if (start < right) Ui::box(gl, start, y, right - start, 1, 0, Ui::Edge);
-    };
-    section("Transform", X);
-    section("Appearance", Fill);
-    if (textStyle) section("Text", singleText ? Text : Family);
+        const std::string info = invalid == FieldCount ? description : "Invalid value";
+        const int badge = std::min(width - px(79), Ui::textWidth(info) + px(16));
+        if (badge > px(24)) {
+            Ui::box(gc, right - badge, title - px(11), badge, px(22), px(6), 0x303b40);
+            Ui::label(gc, info, right - badge + px(6), title, badge - px(12),
+                      invalid == FieldCount ? Ui::Accent : Error, false, true);
+        }
+        const auto section = [&](const char* name, Field first) {
+            const int y = fields[first]->area.y - px(19);
+            const int start = pad + Ui::textWidth(name, true) + px(10);
+            Ui::label(gc, name, pad, y, width, Ui::Ink, true);
+            if (start < right) Ui::box(gc, start, y, right - start, 1, 0, Ui::Edge);
+        };
+        section("Transform", X);
+        section("Appearance", Fill);
+        if (textStyle) section("Text", singleText ? Text : Family);
 
-    const char* labels[] = {"X", "Y", "W", "H", "Rotate by", "Fill", "Stroke",
-                            "Line width", "Opacity", "", "Family", "Size"};
-    for (int i = 0; i < FieldCount; ++i) {
-        if (!fields[i]->isFlagVisible() || i == Text) continue;
-        const auto& box = fields[i]->area;
-        const int y = box.y + box.h / 2;
-        const int x = i <= Height ? box.x - px(18) : pad;
-        const int space = i <= Height ? px(2) : i == Fill || i == Stroke ? px(30) : px(4);
-        Ui::label(gl, labels[i], x, y, box.x - x - space, Ui::Muted);
-        if (i == Rotate || i == Weight || i == Opacity || i == Size) {
-            Ui::label(gl, i == Rotate ? "deg" : i == Opacity ? "%" : "px",
-                      box.right() + px(5), y, px(26), Ui::Muted);
-        }
-        if (i == Fill || i == Stroke) {
-            const auto& paint = fields[i]->getText();
-            const int cx = box.x - px(16), r = px(10);
-            Ui::box(gl, cx - r, y - r, 2 * r, 2 * r, px(4), Border);
-            if (paint.size() == 7 && paint.front() == '#') {
-                Ui::box(gl, cx - r + 1, y - r + 1, 2 * r - 2, 2 * r - 2, px(3),
-                        static_cast<unsigned>(std::strtoul(paint.c_str() + 1, nullptr, 16)));
-            } else if (paint == "none") {
-                Ui::box(gl, cx - r + 1, y - r + 1, 2 * r - 2, 2 * r - 2, px(3), Inset);
-                Ui::color(gl, Error);
-                exgl_set_line_width(gl, 1.5);
-                exgl_move_to(gl, cx - r + 3, y + r - 3);
-                exgl_line_to(gl, cx + r - 3, y - r + 3);
-                exgl_stroke(gl);
-            } else {
-                Ui::box(gl, cx - r + 1, y - r + 1, r - 1, 2 * r - 2, px(2), Ui::Muted);
+        const char* labels[] = {"X", "Y", "W", "H", "Rotate by", "Fill", "Stroke",
+                                "Line width", "Opacity", "", "Family", "Size"};
+        for (int i = 0; i < FieldCount; ++i) {
+            if (!fields[i]->isFlagVisible() || i == Text) continue;
+            const auto& box = fields[i]->area;
+            const int y = box.y + box.h / 2;
+            const int x = i <= Height ? box.x - px(18) : pad;
+            const int space = i <= Height ? px(2) : i == Fill || i == Stroke ? px(30) : px(4);
+            Ui::label(gc, labels[i], x, y, box.x - x - space, Ui::Muted);
+            if (i == Rotate || i == Weight || i == Opacity || i == Size) {
+                Ui::label(gc, i == Rotate ? "deg" : i == Opacity ? "%" : "px",
+                          box.right() + px(5), y, px(26), Ui::Muted);
+            }
+            if (i == Fill || i == Stroke) {
+                const auto& paint = fields[i]->getText();
+                const int cx = box.x - px(16), r = px(10);
+                Ui::box(gc, cx - r, y - r, 2 * r, 2 * r, px(4), Border);
+                if (paint.size() == 7 && paint.front() == '#') {
+                    Ui::box(gc, cx - r + 1, y - r + 1, 2 * r - 2, 2 * r - 2, px(3),
+                            static_cast<unsigned>(std::strtoul(paint.c_str() + 1, nullptr, 16)));
+                } else if (paint == "none") {
+                    Ui::box(gc, cx - r + 1, y - r + 1, 2 * r - 2, 2 * r - 2, px(3), Inset);
+                    Ui::color(gc, Error);
+#if CONF_CAIRO
+                    cairo_set_line_width(gc, 1.5);
+                    cairo_move_to(gc, cx - r + 3, y + r - 3);
+                    cairo_line_to(gc, cx + r - 3, y - r + 3);
+                    cairo_stroke(gc);
+#else
+                    gc.setLineWidth(1.5);
+                    gc.moveTo(cx - r + 3, y + r - 3);
+                    gc.lineTo(cx + r - 3, y - r + 3);
+                    gc.stroke();
+#endif
+                } else {
+                    Ui::box(gc, cx - r + 1, y - r + 1, r - 1, 2 * r - 2, px(2), Ui::Muted);
+                }
             }
         }
+        if (contentHeight > rect.h) {
+            const int h = std::max(px(12), rect.h * rect.h / contentHeight);
+            const int y = (rect.h - h) * offset / (contentHeight - rect.h);
+            Ui::box(gc, rect.w - px(5), y, px(3), h, 1, 0x59636f);
+        }
+    } catch (...) {
+        gc.restoreDraw();
+        throw;
     }
-    if (contentHeight > rect.h) {
-        const int h = std::max(px(12), rect.h * rect.h / contentHeight);
-        const int y = (rect.h - h) * offset / (contentHeight - rect.h);
-        Ui::box(gl, rect.w - px(5), y, px(3), h, 1, 0x59636f);
-    }
+    gc.restoreDraw();
 }
